@@ -1,0 +1,211 @@
+/* =========================
+   Stripe Payment Cancel Page
+========================= */
+
+.payment-cancel-page {
+  position: relative;
+  min-height: 100vh;
+  padding: 32px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at top right, rgba(56, 189, 248, 0.22), transparent 28%),
+    radial-gradient(circle at bottom left, rgba(37, 99, 235, 0.18), transparent 30%),
+    linear-gradient(135deg, #eff6ff, #f8fbff);
+  color: #0f172a;
+  font-family: "Inter", sans-serif;
+}
+
+.payment-cancel-page * {
+  box-sizing: border-box;
+}
+
+.payment-cancel-decoration {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.payment-cancel-page .decoration-one {
+  width: 320px;
+  height: 320px;
+  top: -120px;
+  right: -80px;
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.payment-cancel-page .decoration-two {
+  width: 260px;
+  height: 260px;
+  bottom: -100px;
+  left: -70px;
+  background: rgba(30, 58, 138, 0.10);
+}
+
+.payment-cancel-card {
+  position: relative;
+  z-index: 2;
+  width: min(620px, 100%);
+  padding: 42px;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid #dbeafe;
+  box-shadow: 0 28px 70px rgba(15, 23, 42, 0.16);
+  text-align: center;
+}
+
+.payment-cancel-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 30px;
+}
+
+.payment-cancel-logo .logo-english {
+  color: #1e3a8a;
+  font-size: 1.55rem;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+}
+
+.payment-cancel-logo .logo-divider {
+  width: 2px;
+  height: 27px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #1e3a8a, #38bdf8);
+}
+
+.payment-cancel-logo .logo-arabic {
+  padding: 7px 11px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 900;
+}
+
+.payment-cancel-icon {
+  width: 80px;
+  height: 80px;
+  margin: 0 auto 22px;
+  border-radius: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 2rem;
+  box-shadow: 0 14px 30px rgba(185, 28, 28, 0.10);
+}
+
+.payment-cancel-eyebrow {
+  display: inline-flex;
+  margin-bottom: 10px;
+  color: #b91c1c;
+  font-size: 0.82rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.payment-cancel-card h1 {
+  margin: 0 0 14px;
+  color: #0f172a;
+  font-size: clamp(2rem, 5vw, 3rem);
+  letter-spacing: -0.05em;
+}
+
+.payment-cancel-message {
+  max-width: 500px;
+  margin: 0 auto;
+  color: #64748b;
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
+.payment-cancel-booking {
+  margin: 24px auto 0;
+  max-width: 360px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+
+.payment-cancel-booking i {
+  color: #2563eb;
+}
+
+.payment-cancel-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 28px;
+}
+
+.payment-cancel-actions a {
+  min-height: 50px;
+  padding: 13px 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  text-decoration: none;
+  font-weight: 900;
+  transition: 0.25s ease;
+}
+
+.cancel-primary-btn {
+  background: linear-gradient(135deg, #1e3a8a, #2563eb, #38bdf8);
+  color: white;
+  box-shadow: 0 14px 28px rgba(37, 99, 235, 0.20);
+}
+
+.cancel-secondary-btn {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+.payment-cancel-actions a:hover {
+  transform: translateY(-2px);
+}
+
+.cancel-dashboard-link {
+  display: inline-block;
+  margin-top: 22px;
+  color: #1e3a8a;
+  text-decoration: none;
+  font-weight: 800;
+}
+
+.cancel-dashboard-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+  .payment-cancel-page {
+    padding: 18px;
+  }
+
+  .payment-cancel-card {
+    padding: 30px 22px;
+    border-radius: 24px;
+  }
+
+  .payment-cancel-actions {
+    flex-direction: column;
+  }
+
+  .payment-cancel-actions a {
+    width: 100%;
+  }
+}

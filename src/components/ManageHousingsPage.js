@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./ManageHousingsPage.css";
 import { housingsData } from "../data/housingsData";
+import { apiRequest, bookingApi, getArrayFromResponse } from "../api/api";
 
 function ManageHousingsPage() {
   const allowedUniversities = [
@@ -26,8 +27,15 @@ function ManageHousingsPage() {
     "Other",
   ];
 
-  const allowedRoomTypes = ["Single Room", "Shared Room", "Studio", "Apartment"];
-  const allowedGenders = ["Male", "Female", "Mixed"];
+  const allowedRoomTypes = [
+    "Single Room",
+    "Double Room",
+    "Triple Room",
+    "Shared Room",
+    "Studio",
+    "Apartment",
+  ];
+
   const allowedDormTypes = [
     "University Dorm",
     "Private Dorm",
@@ -35,6 +43,15 @@ function ManageHousingsPage() {
     "Studio",
     "Private Residence",
   ];
+
+  const allowedEligibilityRequirements = [
+    "Students Only",
+    "Employees Only",
+    "Students and Employees",
+  ];
+
+  const API_BASE_URL =
+    process.env.REACT_APP_API_BASE_URL || "http://127.0.0.1:8000";
 
   const getTodayDateInput = () => new Date().toISOString().split("T")[0];
 
@@ -53,24 +70,16 @@ function ManageHousingsPage() {
   };
 
   const getAdminId = () => {
-    return localStorage.getItem("loggedInAdminId") || 1;
+    return Number(localStorage.getItem("loggedInAdminId") || 1);
   };
 
   const normalizeOldRoomType = (type) => {
     if (type === "Single") return "Single Room";
-    if (type === "Double") return "Shared Room";
-    if (type === "Triple") return "Shared Room";
+    if (type === "Double") return "Double Room";
+    if (type === "Triple") return "Triple Room";
     if (type === "Shared") return "Shared Room";
-    if (type === "Double Room") return "Shared Room";
-    if (type === "Triple Room") return "Shared Room";
     if (allowedRoomTypes.includes(type)) return type;
     return "Single Room";
-  };
-
-  const normalizeOldGender = (gender) => {
-    if (gender === "Male / Female") return "Mixed";
-    if (allowedGenders.includes(gender)) return gender;
-    return "Mixed";
   };
 
   const normalizeOldDormType = (type) => {
@@ -81,11 +90,44 @@ function ManageHousingsPage() {
     return "Private Dorm";
   };
 
+  const normalizeOldEligibility = (eligibility) => {
+    const value = String(eligibility || "").trim().toLowerCase();
+
+    if (!value) return "Students and Employees";
+
+    if (
+      value === "students only" ||
+      value === "student only" ||
+      value.includes("students only") ||
+      value.includes("student only") ||
+      (value.includes("student") &&
+        !value.includes("employee") &&
+        !value.includes("both"))
+    ) {
+      return "Students Only";
+    }
+
+    if (
+      value === "employees only" ||
+      value === "employee only" ||
+      value.includes("employees only") ||
+      value.includes("employee only") ||
+      value.includes("workers only") ||
+      (value.includes("employee") &&
+        !value.includes("student") &&
+        !value.includes("both"))
+    ) {
+      return "Employees Only";
+    }
+
+    return "Students and Employees";
+  };
+
   const normalizeOldUniversity = (university) => {
     if (allowedUniversities.includes(university)) return university;
     if (university === "LU") return "Lebanese University";
     if (university === "UA") return "Antonine University";
-    return "Other";
+    return university || "Other";
   };
 
   const normalizeOldCity = (city) => {
@@ -103,13 +145,51 @@ function ManageHousingsPage() {
     if (lowerCity.includes("ghobeiry")) return "Ghobeiry";
     if (lowerCity.includes("ras maska")) return "Ras Maska";
 
-    return "Other";
+    return city || "Other";
+  };
+
+  const getBackendFileUrl = (filePath) => {
+    if (!filePath) return "";
+
+    const path = String(filePath);
+
+    if (
+      path.startsWith("data:") ||
+      path.startsWith("http") ||
+      path.startsWith("blob:")
+    ) {
+      return path;
+    }
+
+    if (
+      path.startsWith("/storage/") ||
+      path.startsWith("storage/") ||
+      path.startsWith("/uploads/") ||
+      path.startsWith("uploads/")
+    ) {
+      const cleanBaseUrl = API_BASE_URL.replace(/\/$/, "");
+      const cleanPath = path.startsWith("/") ? path : "/" + path;
+
+      return cleanBaseUrl + cleanPath;
+    }
+
+    if (path.startsWith("/")) {
+      return path;
+    }
+
+    return "/" + path;
   };
 
   const getImageUrl = (image) => {
     if (!image) return "";
-    if (typeof image === "string") return image;
-    return image.image_url || image.data || image.url || "";
+
+    if (typeof image === "string") {
+      return getBackendFileUrl(image);
+    }
+
+    return getBackendFileUrl(
+      image.image_url || image.preview_url || image.data || image.url || ""
+    );
   };
 
   const normalizeImageObjects = (images, dormId, roomId = null) => {
@@ -128,9 +208,13 @@ function ManageHousingsPage() {
               ? image.image_id || Date.now() + index
               : Date.now() + index,
           dorm_id:
-            typeof image === "object" ? image.dorm_id || dormId || null : dormId || null,
+            typeof image === "object"
+              ? image.dorm_id || dormId || null
+              : dormId || null,
           room_id:
-            typeof image === "object" ? image.room_id || roomId || null : roomId || null,
+            typeof image === "object"
+              ? image.room_id || roomId || null
+              : roomId || null,
           maintenance_request_id:
             typeof image === "object" ? image.maintenance_request_id || null : null,
           image_url: imageUrl,
@@ -138,7 +222,10 @@ function ManageHousingsPage() {
             typeof image === "object"
               ? image.uploaded_at || formatDateToday()
               : formatDateToday(),
-          data: typeof image === "object" ? image.data || imageUrl : imageUrl,
+          data: imageUrl,
+          file: typeof image === "object" ? image.file || null : null,
+          is_new_file:
+            typeof image === "object" ? image.is_new_file || false : false,
         };
       })
       .filter(Boolean);
@@ -178,23 +265,90 @@ function ManageHousingsPage() {
       .filter((name) => name !== "");
   };
 
+  const getDormExtras = () => {
+    return JSON.parse(localStorage.getItem("dormExtras")) || {};
+  };
+
+  const saveDormExtras = (extras) => {
+    localStorage.setItem("dormExtras", JSON.stringify(extras));
+  };
+
+  const getRoomExtras = () => {
+    return JSON.parse(localStorage.getItem("roomExtras")) || {};
+  };
+
+  const saveRoomExtras = (extras) => {
+    localStorage.setItem("roomExtras", JSON.stringify(extras));
+  };
+
+  const saveDormExtra = (dormId, extraData) => {
+    const extras = getDormExtras();
+
+    extras[String(dormId)] = {
+      ...(extras[String(dormId)] || {}),
+      ...extraData,
+    };
+
+    saveDormExtras(extras);
+  };
+
+  const saveRoomExtra = (roomId, extraData) => {
+    const extras = getRoomExtras();
+
+    extras[String(roomId)] = {
+      ...(extras[String(roomId)] || {}),
+      ...extraData,
+    };
+
+    saveRoomExtras(extras);
+  };
+
+  const stripImageFiles = (images) => {
+    return normalizeImageObjects(images).map((image) => ({
+      image_id: image.image_id,
+      dorm_id: image.dorm_id,
+      room_id: image.room_id,
+      maintenance_request_id: image.maintenance_request_id,
+      image_url: image.image_url,
+      uploaded_at: image.uploaded_at,
+      data: image.image_url,
+    }));
+  };
+
   const normalizeRoom = (room, dormId) => {
+    const roomExtras = getRoomExtras();
+
     const roomId =
-      room.room_id || room.roomId || Date.now() + Math.floor(Math.random() * 1000);
+      room.room_id ||
+      room.roomId ||
+      Date.now() + Math.floor(Math.random() * 1000);
+
+    const extra = roomExtras[String(roomId)] || {};
 
     const capacity = Number(room.room_capacity || room.capacity || 1);
-    const occupancyLimit = Number(room.occupancy_limit || room.occupancyLimit || capacity || 1);
-    const currentOccupancy = Number(room.current_occupancy || room.currentOccupancy || 0);
+    const occupancyLimit = Number(
+      room.occupancy_limit || room.occupancyLimit || capacity || 1
+    );
+    const currentOccupancy = Number(
+      room.current_occupancy || room.currentOccupancy || 0
+    );
 
-    const statusInput = room.availability_status || room.status || "Available";
+    const statusInput =
+      room.availability_status ||
+      room.status ||
+      (currentOccupancy >= occupancyLimit ? "Full" : "Available");
+
     const availabilityStatus =
       currentOccupancy >= occupancyLimit ? "Full" : statusInput;
 
     const imageUrl =
+      extra.image_url ||
       room.image_url ||
       room.image ||
       getImageUrl(Array.isArray(room.images) ? room.images[0] : room.images) ||
       "";
+
+    const facilities = extra.facilities || normalizeFacilities(room.facilities || []);
 
     return {
       ...room,
@@ -209,16 +363,25 @@ function ManageHousingsPage() {
       room_price: Number(room.room_price || room.price || 0),
       availability_status: availabilityStatus,
 
-      available_from: room.available_from || room.availableFrom || getTodayDateInput(),
-      available_to: room.available_to || room.availableTo || getFutureDateInput(12),
+      available_from:
+        extra.available_from ||
+        room.available_from ||
+        room.availableFrom ||
+        getTodayDateInput(),
+      available_to:
+        extra.available_to ||
+        room.available_to ||
+        room.availableTo ||
+        getFutureDateInput(12),
 
       image_url: imageUrl,
+      image_file: room.image_file || null,
       images: normalizeImageObjects(
         room.images || (imageUrl ? [imageUrl] : []),
         dormId,
         roomId
       ),
-      facilities: normalizeFacilities(room.facilities || []),
+      facilities: normalizeFacilities(facilities),
 
       roomId: roomId,
       roomNumber: room.room_number || room.roomNumber || "",
@@ -228,8 +391,16 @@ function ManageHousingsPage() {
       occupancyLimit: occupancyLimit,
       price: Number(room.room_price || room.price || 0),
       status: availabilityStatus,
-      availableFrom: room.available_from || room.availableFrom || getTodayDateInput(),
-      availableTo: room.available_to || room.availableTo || getFutureDateInput(12),
+      availableFrom:
+        extra.available_from ||
+        room.available_from ||
+        room.availableFrom ||
+        getTodayDateInput(),
+      availableTo:
+        extra.available_to ||
+        room.available_to ||
+        room.availableTo ||
+        getFutureDateInput(12),
       image: imageUrl,
     };
   };
@@ -246,40 +417,54 @@ function ManageHousingsPage() {
   };
 
   const normalizeDorm = (dorm) => {
+    const dormExtras = getDormExtras();
+
     const dormId =
       dorm.dorm_id || dorm.id || Date.now() + Math.floor(Math.random() * 1000);
+
+    const extra = dormExtras[String(dormId)] || {};
 
     const rooms = Array.isArray(dorm.rooms)
       ? dorm.rooms.map((room) => normalizeRoom(room, dormId))
       : [];
 
     const mainImage =
+      extra.image_url ||
       dorm.image_url ||
       dorm.image ||
       dorm.housingImage ||
       getImageUrl(Array.isArray(dorm.images) ? dorm.images[0] : dorm.images) ||
       "images/aub1.jpg";
 
-    let imageObjects = normalizeImageObjects(dorm.images || [mainImage], dormId);
+    let imageObjects = normalizeImageObjects(
+      extra.images || dorm.images || [mainImage],
+      dormId
+    );
 
     if (imageObjects.length === 0) {
       imageObjects = normalizeImageObjects([mainImage], dormId);
     }
 
     const basePrice = Number(
-      dorm.base_price || dorm.price || (rooms[0] && rooms[0].room_price) || 0
+      extra.base_price ||
+        dorm.base_price ||
+        dorm.price ||
+        (rooms[0] && rooms[0].room_price) ||
+        0
     );
 
     const mainRoomType = normalizeOldRoomType(
-      dorm.main_room_type ||
+      extra.main_room_type ||
+        dorm.main_room_type ||
         dorm.roomType ||
         (rooms[0] && rooms[0].room_type) ||
         "Single Room"
     );
 
     const dormName = dorm.dorm_name || dorm.name || "Dorm Name";
+
     const universityName = normalizeOldUniversity(
-      dorm.university_name || dorm.university || ""
+      extra.university_name || dorm.university_name || dorm.university || ""
     );
 
     const city = normalizeOldCity(dorm.city || dorm.location || "");
@@ -300,10 +485,12 @@ function ManageHousingsPage() {
       gps_location: dorm.gps_location || dorm.mapLink || "",
 
       dorm_description: dorm.dorm_description || dorm.description || "",
-      eligibility_requirements:
-        dorm.eligibility_requirements ||
-        dorm.eligibility ||
-        "Available for students and employees with valid identification documents.",
+      eligibility_requirements: normalizeOldEligibility(
+        extra.eligibility_requirements ||
+          dorm.eligibility_requirements ||
+          dorm.eligibility ||
+          "Students and Employees"
+      ),
 
       contact_email: dorm.contact_email || "",
       contact_phone: dorm.contact_phone || dorm.contact || "",
@@ -315,15 +502,15 @@ function ManageHousingsPage() {
 
       availability_status: availabilityStatus,
 
-      dorm_type: normalizeOldDormType(dorm.dorm_type || dorm.type || "Private Dorm"),
-      gender: normalizeOldGender(dorm.gender || "Mixed"),
-      distance: dorm.distance || "Near campus",
+      dorm_type: normalizeOldDormType(
+        extra.dorm_type || dorm.dorm_type || dorm.type || "Private Dorm"
+      ),
       base_price: basePrice,
       main_room_type: mainRoomType,
 
       image_url: mainImage,
       images: imageObjects,
-      facilities: normalizeFacilities(dorm.facilities || []),
+      facilities: normalizeFacilities(extra.facilities || dorm.facilities || []),
       rooms: rooms,
 
       id: dormId,
@@ -333,14 +520,18 @@ function ManageHousingsPage() {
       buildingNumber: dorm.building_number || dorm.buildingNumber || "",
       mapLink: dorm.gps_location || dorm.mapLink || "",
       description: dorm.dorm_description || dorm.description || "",
-      eligibility:
-        dorm.eligibility_requirements ||
-        dorm.eligibility ||
-        "Available for students and employees with valid identification documents.",
+      eligibility: normalizeOldEligibility(
+        extra.eligibility_requirements ||
+          dorm.eligibility_requirements ||
+          dorm.eligibility ||
+          "Students and Employees"
+      ),
       contact: dorm.contact_phone || dorm.contact || "",
       status: availabilityStatus,
       availability: availabilityStatus,
-      type: normalizeOldDormType(dorm.dorm_type || dorm.type || "Private Dorm"),
+      type: normalizeOldDormType(
+        extra.dorm_type || dorm.dorm_type || dorm.type || "Private Dorm"
+      ),
       price: basePrice,
       roomType: mainRoomType,
       roomNumber: rooms[0] ? rooms[0].room_number : "",
@@ -375,8 +566,12 @@ function ManageHousingsPage() {
   };
 
   const [dorms, setDorms] = useState(getInitialDorms);
+  const [bookings, setBookings] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [editIndex, setEditIndex] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [expandedDorms, setExpandedDorms] = useState({});
 
   const emptyRoom = {
     room_id: Date.now(),
@@ -390,6 +585,7 @@ function ManageHousingsPage() {
     available_from: getTodayDateInput(),
     available_to: getFutureDateInput(12),
     image_url: "",
+    image_file: null,
     facilities: [{ facility_id: 1, facility_name: "Wi-Fi" }],
   };
 
@@ -404,25 +600,49 @@ function ManageHousingsPage() {
     base_price: 300,
     main_room_type: "Single Room",
     sample_room_number: "101",
-    gender: "Mixed",
     dorm_type: "Private Dorm",
-    distance: "Near campus",
     contact_phone: "+961 70 000 000",
     dorm_description: "",
-    eligibility_requirements:
-      "Available for students and employees with valid identification documents.",
+    eligibility_requirements: "Students and Employees",
     facilitiesText: "Wi-Fi, Laundry, Study Room",
-    images: normalizeImageObjects(["images/aub1.jpg", "images/aub2.jpg", "images/aub3.jpg"], null),
+    images: normalizeImageObjects(
+      ["images/aub1.jpg", "images/aub2.jpg", "images/aub3.jpg"],
+      null
+    ),
     rooms: [emptyRoom],
   };
 
   const [formData, setFormData] = useState(emptyForm);
 
+  useEffect(() => {
+    const role = localStorage.getItem("loggedInRole");
+
+    if (role !== "admin") {
+      window.location.href = "/login";
+      return;
+    }
+
+    loadDormsFromBackend();
+  }, []);
+
   const logout = (event) => {
     event.preventDefault();
 
+    const confirmLogout = window.confirm("Are you sure you want to log out?");
+
+    if (!confirmLogout) {
+      return;
+    }
+
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("loggedInToken");
+    localStorage.removeItem("token");
+
     localStorage.removeItem("loggedInAdminId");
     localStorage.removeItem("loggedInResidentId");
+    localStorage.removeItem("loggedInMaintenanceId");
+    localStorage.removeItem("maintenance_id");
+
     localStorage.removeItem("loggedInUser");
     localStorage.removeItem("loggedInUserEmail");
     localStorage.removeItem("loggedInRole");
@@ -431,24 +651,57 @@ function ManageHousingsPage() {
     window.location.href = "/";
   };
 
+  const loadDormsFromBackend = async () => {
+    setIsLoading(true);
+
+    try {
+      const dormsResponse = await apiRequest("/api/dorms");
+      const backendDorms = getArrayFromResponse(dormsResponse);
+      const normalizedDorms = backendDorms.map(normalizeDorm);
+
+      setDorms(normalizedDorms);
+      saveDormsToStorage(normalizedDorms);
+    } catch (error) {
+      console.error("Failed to load dorms:", error);
+      setDorms(getInitialDorms());
+    }
+
+    try {
+      const bookingsResponse = await bookingApi.getBookings();
+      setBookings(getArrayFromResponse(bookingsResponse));
+    } catch (error) {
+      console.warn("Could not load bookings for dorm delete check:", error);
+      setBookings(JSON.parse(localStorage.getItem("studentBookings")) || []);
+    }
+
+    setIsLoading(false);
+  };
+
   const saveDorms = (updatedDorms) => {
     const normalizedDorms = updatedDorms.map(normalizeDorm);
     setDorms(normalizedDorms);
     saveDormsToStorage(normalizedDorms);
   };
 
-  const getBookings = () => {
-    return JSON.parse(localStorage.getItem("studentBookings")) || [];
-  };
-
   const hasActiveBooking = (dormId) => {
-    return getBookings().some((booking) => {
-      const bookingDormId = booking.dorm_id || booking.housingId;
+    return bookings.some((booking) => {
+      const room = booking.room || {};
+      const dorm = booking.dorm || room.dorm || {};
+
+      const bookingDormId =
+        booking.dorm_id ||
+        booking.housingId ||
+        dorm.dorm_id ||
+        room.dorm_id;
+
       const bookingStatus = booking.booking_status || booking.status || "Pending";
 
       return (
         Number(bookingDormId) === Number(dormId) &&
-        (bookingStatus === "Pending" || bookingStatus === "Approved")
+        (bookingStatus === "Pending" ||
+          bookingStatus === "Approved" ||
+          bookingStatus === "pending" ||
+          bookingStatus === "approved")
       );
     });
   };
@@ -466,7 +719,15 @@ function ManageHousingsPage() {
 
   const openAddModal = () => {
     setEditIndex("");
-    setFormData(emptyForm);
+    setFormData({
+      ...emptyForm,
+      rooms: [
+        {
+          ...emptyRoom,
+          room_id: Date.now(),
+        },
+      ],
+    });
     setShowModal(true);
   };
 
@@ -477,9 +738,11 @@ function ManageHousingsPage() {
 
     setEditIndex(index);
 
+    const selectedUniversity = normalizeOldUniversity(dorm.university_name || "");
+
     setFormData({
       dorm_name: dorm.dorm_name || "",
-      university_name: normalizeOldUniversity(dorm.university_name || ""),
+      university_name: selectedUniversity,
       city: normalizeOldCity(dorm.city || ""),
       area: dorm.area || "",
       street: dorm.street || "",
@@ -489,12 +752,12 @@ function ManageHousingsPage() {
       main_room_type: normalizeOldRoomType(dorm.main_room_type || "Single Room"),
       sample_room_number:
         dorm.rooms && dorm.rooms[0] ? dorm.rooms[0].room_number : "101",
-      gender: normalizeOldGender(dorm.gender || "Mixed"),
       dorm_type: normalizeOldDormType(dorm.dorm_type || "Private Dorm"),
-      distance: dorm.distance || "Near campus",
       contact_phone: dorm.contact_phone || "",
       dorm_description: dorm.dorm_description || "",
-      eligibility_requirements: dorm.eligibility_requirements || "",
+      eligibility_requirements: normalizeOldEligibility(
+        dorm.eligibility_requirements || dorm.eligibility || ""
+      ),
       facilitiesText: facilityNames(dorm.facilities).join(", "),
       images:
         Array.isArray(dorm.images) && dorm.images.length > 0
@@ -608,25 +871,26 @@ function ManageHousingsPage() {
         return;
       }
 
-      const reader = new FileReader();
+      if (file.size > 5 * 1024 * 1024) {
+        alert("Each image must be 5MB or less.");
+        return;
+      }
 
-      reader.onload = (e) => {
-        images.push({
-          image_id: Date.now() + index,
-          dorm_id: null,
-          room_id: null,
-          maintenance_request_id: null,
-          image_url: e.target.result,
-          uploaded_at: formatDateToday(),
-          data: e.target.result,
-        });
+      images.push({
+        image_id: Date.now() + index,
+        dorm_id: null,
+        room_id: null,
+        maintenance_request_id: null,
+        image_url: URL.createObjectURL(file),
+        uploaded_at: formatDateToday(),
+        data: URL.createObjectURL(file),
+        file: file,
+        is_new_file: true,
+      });
 
-        if (images.length === fileArray.length) {
-          callback(images);
-        }
-      };
-
-      reader.readAsDataURL(file);
+      if (images.length === fileArray.length) {
+        callback(images);
+      }
     });
   };
 
@@ -650,13 +914,39 @@ function ManageHousingsPage() {
       return;
     }
 
-    const reader = new FileReader();
+    if (file.size > 5 * 1024 * 1024) {
+      alert("Image must be 5MB or less.");
+      event.target.value = "";
+      return;
+    }
 
-    reader.onload = (e) => {
-      handleRoomChange(roomIndex, "image_url", e.target.result);
+    const previewUrl = URL.createObjectURL(file);
+
+    const updatedRooms = [...formData.rooms];
+
+    updatedRooms[roomIndex] = {
+      ...updatedRooms[roomIndex],
+      image_url: previewUrl,
+      image_file: file,
+      images: [
+        {
+          image_id: Date.now(),
+          dorm_id: null,
+          room_id: updatedRooms[roomIndex].room_id || null,
+          maintenance_request_id: null,
+          image_url: previewUrl,
+          uploaded_at: formatDateToday(),
+          data: previewUrl,
+          file: file,
+          is_new_file: true,
+        },
+      ],
     };
 
-    reader.readAsDataURL(file);
+    setFormData({
+      ...formData,
+      rooms: updatedRooms,
+    });
   };
 
   const getRoomsFromForm = (dormId) => {
@@ -731,6 +1021,8 @@ function ManageHousingsPage() {
             available_from: availableFrom,
             available_to: availableTo,
             image_url: room.image_url || "",
+            image_file: room.image_file || null,
+            images: room.images || [],
           },
           dormId
         )
@@ -740,7 +1032,230 @@ function ManageHousingsPage() {
     return rooms;
   };
 
-  const handleSubmit = (event) => {
+  const buildDormPayload = (dormObject) => {
+    return {
+      dorm_name: dormObject.dorm_name,
+      city: dormObject.city,
+      area: dormObject.area || "",
+      street: dormObject.street || "",
+      building_number: dormObject.building_number || "",
+      gps_location: dormObject.gps_location || "",
+      dorm_description: dormObject.dorm_description || "",
+      eligibility_requirements: normalizeOldEligibility(
+        dormObject.eligibility_requirements
+      ),
+      contact_email: dormObject.contact_email || "",
+      contact_phone: dormObject.contact_phone || "",
+      rating: Number(dormObject.rating || 0),
+      admin_id: Number(dormObject.admin_id || getAdminId()),
+    };
+  };
+
+  const buildRoomPayload = (room, dormId) => {
+    return {
+      dorm_id: Number(dormId),
+      room_number: String(room.room_number || ""),
+      room_type: room.room_type || "Single Room",
+      room_capacity: Number(room.room_capacity || 1),
+      current_occupancy: Number(room.current_occupancy || 0),
+      occupancy_limit: Number(room.occupancy_limit || room.room_capacity || 1),
+      room_price: Number(room.room_price || 0),
+      availability_status: room.availability_status || "Available",
+    };
+  };
+
+  const getCreatedObject = (response, key) => {
+    if (!response) return {};
+    if (response.data && !Array.isArray(response.data)) return response.data;
+    if (response[key]) return response[key];
+    return response;
+  };
+
+  const uploadImageToBackend = async ({ file, dormId = null, roomId = null }) => {
+    if (!file) return null;
+
+    const formDataObject = new FormData();
+
+    if (dormId) {
+      formDataObject.append("dorm_id", Number(dormId));
+    }
+
+    if (roomId) {
+      formDataObject.append("room_id", Number(roomId));
+    }
+
+    formDataObject.append("image_file", file);
+
+    const response = await apiRequest("/api/images", {
+      method: "POST",
+      body: formDataObject,
+    });
+
+    return getCreatedObject(response, "image");
+  };
+
+  const syncDormImagesToBackend = async (dormId, images) => {
+    const savedImages = [];
+
+    for (const image of images) {
+      if (image.file) {
+        const uploadedImage = await uploadImageToBackend({
+          file: image.file,
+          dormId: dormId,
+        });
+
+        if (uploadedImage && uploadedImage.image_url) {
+          savedImages.push({
+            ...uploadedImage,
+            dorm_id: dormId,
+            image_url: getBackendFileUrl(uploadedImage.image_url),
+            data: getBackendFileUrl(uploadedImage.image_url),
+          });
+        }
+      } else {
+        savedImages.push({
+          ...image,
+          dorm_id: dormId,
+          image_url: getImageUrl(image),
+          data: getImageUrl(image),
+        });
+      }
+    }
+
+    return savedImages.length > 0
+      ? normalizeImageObjects(savedImages, dormId)
+      : normalizeImageObjects(["images/aub1.jpg"], dormId);
+  };
+
+  const syncRoomImageToBackend = async (room, roomId) => {
+    if (room.image_file) {
+      const uploadedImage = await uploadImageToBackend({
+        file: room.image_file,
+        roomId: roomId,
+      });
+
+      if (uploadedImage && uploadedImage.image_url) {
+        const uploadedUrl = getBackendFileUrl(uploadedImage.image_url);
+
+        return {
+          image_url: uploadedUrl,
+          images: normalizeImageObjects(
+            [
+              {
+                ...uploadedImage,
+                room_id: roomId,
+                image_url: uploadedUrl,
+                data: uploadedUrl,
+              },
+            ],
+            room.dorm_id,
+            roomId
+          ),
+        };
+      }
+    }
+
+    return {
+      image_url: getImageUrl(room.image_url),
+      images: normalizeImageObjects(room.images || [], room.dorm_id, roomId),
+    };
+  };
+
+  const saveDormAndRoomExtras = (dormObject) => {
+    saveDormExtra(dormObject.dorm_id, {
+      university_name: dormObject.university_name,
+      eligibility_requirements: dormObject.eligibility_requirements,
+      dorm_type: dormObject.dorm_type,
+      base_price: dormObject.base_price,
+      main_room_type: dormObject.main_room_type,
+      image_url: dormObject.image_url,
+      images: stripImageFiles(dormObject.images),
+      facilities: dormObject.facilities,
+    });
+
+    dormObject.rooms.forEach((room) => {
+      saveRoomExtra(room.room_id, {
+        available_from: room.available_from,
+        available_to: room.available_to,
+        image_url: room.image_url,
+        facilities: room.facilities,
+      });
+    });
+  };
+
+  const syncRoomsToBackend = async (dormId, rooms, oldRooms = []) => {
+    const savedRooms = [];
+
+    for (const room of rooms) {
+      let savedRoomData = {};
+
+      if (
+        room.room_id &&
+        oldRooms.some(
+          (oldRoom) => Number(oldRoom.room_id) === Number(room.room_id)
+        )
+      ) {
+        const response = await apiRequest(`/api/rooms/${room.room_id}`, {
+          method: "PUT",
+          body: JSON.stringify(buildRoomPayload(room, dormId)),
+        });
+
+        savedRoomData = getCreatedObject(response, "room");
+      } else {
+        const response = await apiRequest("/api/rooms", {
+          method: "POST",
+          body: JSON.stringify(buildRoomPayload(room, dormId)),
+        });
+
+        savedRoomData = getCreatedObject(response, "room");
+      }
+
+      const realRoomId = savedRoomData.room_id || savedRoomData.id || room.room_id;
+
+      const syncedRoomImage = await syncRoomImageToBackend(
+        {
+          ...room,
+          dorm_id: dormId,
+        },
+        realRoomId
+      );
+
+      savedRooms.push(
+        normalizeRoom(
+          {
+            ...room,
+            ...savedRoomData,
+            room_id: realRoomId,
+            dorm_id: dormId,
+            image_url: syncedRoomImage.image_url || room.image_url || "",
+            images: syncedRoomImage.images || room.images || [],
+            image_file: null,
+          },
+          dormId
+        )
+      );
+    }
+
+    for (const oldRoom of oldRooms) {
+      const stillExists = rooms.some((room) => {
+        return Number(room.room_id) === Number(oldRoom.room_id);
+      });
+
+      if (!stillExists && oldRoom.room_id) {
+        try {
+          await apiRequest(`/api/rooms/${oldRoom.room_id}`, {
+            method: "DELETE",
+          });
+        } catch (error) {
+          console.warn("Could not delete old room:", error);
+        }
+      }
+    }
+
+    return savedRooms;
+  };
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     const dormName = formData.dorm_name.trim();
@@ -753,8 +1268,8 @@ function ManageHousingsPage() {
       !price ||
       !formData.main_room_type ||
       !formData.sample_room_number ||
-      !formData.gender ||
-      !formData.dorm_type
+      !formData.dorm_type ||
+      !formData.eligibility_requirements
     ) {
       alert("Please fill all required fields.");
       return;
@@ -768,14 +1283,13 @@ function ManageHousingsPage() {
     let dormId;
 
     if (editIndex === "") {
-      dormId = dorms.length
-        ? Math.max(...dorms.map((dorm) => Number(dorm.dorm_id || dorm.id) || 0)) + 1
-        : 1;
+      dormId = null;
     } else {
       dormId = dorms[editIndex].dorm_id || dorms[editIndex].id;
     }
 
-    const rooms = getRoomsFromForm(dormId);
+    const temporaryDormId = dormId || Date.now();
+    const rooms = getRoomsFromForm(temporaryDormId);
 
     if (rooms.length === 0) {
       alert("Please add at least one valid room.");
@@ -792,19 +1306,22 @@ function ManageHousingsPage() {
           .filter((item) => item.facility_name !== "")
       : [];
 
-    let images = normalizeImageObjects(formData.images, dormId);
+    let images = normalizeImageObjects(formData.images, temporaryDormId);
 
     if (images.length === 0) {
-      images = normalizeImageObjects(["images/aub1.jpg"], dormId);
+      images = normalizeImageObjects(["images/aub1.jpg"], temporaryDormId);
     }
 
     const imageUrl = images[0]?.image_url || "images/aub1.jpg";
     const availabilityStatus = calculateDormStatus(rooms);
 
-    const dormObject = normalizeDorm({
-      ...(editIndex !== "" ? dorms[editIndex] : {}),
+    const oldDorm = editIndex !== "" ? dorms[editIndex] : null;
+    const oldRooms = oldDorm && Array.isArray(oldDorm.rooms) ? oldDorm.rooms : [];
 
-      dorm_id: dormId,
+    const dormObject = normalizeDorm({
+      ...(oldDorm || {}),
+
+      dorm_id: temporaryDormId,
       dorm_name: dormName,
       university_name: formData.university_name,
       city: formData.city,
@@ -819,39 +1336,95 @@ function ManageHousingsPage() {
       images: images,
       dorm_description:
         formData.dorm_description.trim() || "Dorm listing added by admin.",
-      eligibility_requirements:
-        formData.eligibility_requirements.trim() ||
-        "Available for students and employees with valid documents.",
+      eligibility_requirements: normalizeOldEligibility(
+        formData.eligibility_requirements
+      ),
       dorm_type: formData.dorm_type,
-      gender: formData.gender,
-      distance: formData.distance.trim() || "Near campus",
       contact_phone: formData.contact_phone.trim() || "+961 70 000 000",
       contact_email: "",
       facilities: facilities,
       rooms: rooms,
-      rating: editIndex !== "" ? dorms[editIndex].rating || 0 : 0,
+      rating: editIndex !== "" ? oldDorm.rating || 0 : 0,
       created_at:
-        editIndex !== "" ? dorms[editIndex].created_at || formatDateToday() : formatDateToday(),
+        editIndex !== ""
+          ? oldDorm.created_at || formatDateToday()
+          : formatDateToday(),
       updated_at: editIndex !== "" ? formatDateToday() : "",
       admin_id: getAdminId(),
     });
 
-    let updatedDorms;
+    setIsSaving(true);
 
-    if (editIndex === "") {
-      updatedDorms = [dormObject, ...dorms];
-      alert("Dorm added successfully!");
-    } else {
-      updatedDorms = [...dorms];
-      updatedDorms[editIndex] = dormObject;
-      alert("Dorm updated successfully!");
+    try {
+      let savedDormFromBackend = {};
+
+      if (editIndex === "") {
+        const response = await apiRequest("/api/dorms", {
+          method: "POST",
+          body: JSON.stringify(buildDormPayload(dormObject)),
+        });
+
+        savedDormFromBackend = getCreatedObject(response, "dorm");
+      } else {
+        const response = await apiRequest(`/api/dorms/${dormId}`, {
+          method: "PUT",
+          body: JSON.stringify(buildDormPayload(dormObject)),
+        });
+
+        savedDormFromBackend = getCreatedObject(response, "dorm");
+      }
+
+      const realDormId =
+        savedDormFromBackend.dorm_id ||
+        savedDormFromBackend.id ||
+        dormId ||
+        temporaryDormId;
+
+      const savedImages = await syncDormImagesToBackend(realDormId, images);
+
+      const savedRooms = await syncRoomsToBackend(
+        realDormId,
+        rooms.map((room) => ({
+          ...room,
+          dorm_id: realDormId,
+        })),
+        oldRooms
+      );
+
+      const savedDorm = normalizeDorm({
+        ...dormObject,
+        ...savedDormFromBackend,
+        dorm_id: realDormId,
+        rooms: savedRooms,
+        images: savedImages,
+        image_url: savedImages[0]?.image_url || dormObject.image_url,
+      });
+
+      saveDormAndRoomExtras(savedDorm);
+
+      let updatedDorms;
+
+      if (editIndex === "") {
+        updatedDorms = [savedDorm, ...dorms];
+        alert("Dorm added successfully!");
+      } else {
+        updatedDorms = [...dorms];
+        updatedDorms[editIndex] = savedDorm;
+        alert("Dorm updated successfully!");
+      }
+
+      saveDorms(updatedDorms);
+      closeModal();
+      await loadDormsFromBackend();
+    } catch (error) {
+      console.error("Failed to save dorm:", error);
+      alert(error.message || "Could not save dorm.");
     }
 
-    saveDorms(updatedDorms);
-    closeModal();
+    setIsSaving(false);
   };
 
-  const deleteDorm = (index) => {
+  const deleteDorm = async (index) => {
     const dorm = dorms[index];
 
     if (!dorm) {
@@ -860,16 +1433,43 @@ function ManageHousingsPage() {
     }
 
     if (hasActiveBooking(dorm.dorm_id)) {
-      alert("You cannot delete this dorm because it has Pending or Approved bookings.");
+      alert(
+        "You cannot delete this dorm because it has Pending or Approved bookings."
+      );
       return;
     }
 
     const ok = window.confirm("Are you sure you want to delete this dorm?");
     if (!ok) return;
 
-    const updatedDorms = dorms.filter((_, i) => i !== index);
-    saveDorms(updatedDorms);
-    alert("Dorm deleted successfully.");
+    try {
+      if (Array.isArray(dorm.rooms)) {
+        for (const room of dorm.rooms) {
+          if (room.room_id) {
+            try {
+              await apiRequest(`/api/rooms/${room.room_id}`, {
+                method: "DELETE",
+              });
+            } catch (error) {
+              console.warn("Could not delete room before dorm:", error);
+            }
+          }
+        }
+      }
+
+      await apiRequest(`/api/dorms/${dorm.dorm_id}`, {
+        method: "DELETE",
+      });
+
+      const updatedDorms = dorms.filter((_, i) => i !== index);
+      saveDorms(updatedDorms);
+
+      alert("Dorm deleted successfully.");
+      await loadDormsFromBackend();
+    } catch (error) {
+      console.error("Failed to delete dorm:", error);
+      alert(error.message || "Could not delete dorm.");
+    }
   };
 
   const viewDorm = (dormId) => {
@@ -878,11 +1478,18 @@ function ManageHousingsPage() {
     window.location.href = `/housing-details?id=${dormId}`;
   };
 
+  const toggleDormDetails = (dormId) => {
+    setExpandedDorms((prev) => ({
+      ...prev,
+      [dormId]: !prev[dormId],
+    }));
+  };
+
   return (
     <div className="manage-layout">
-      <aside className="manage-sidebar">
+      <aside className="manage-sidebar admin-sidebar">
         <div className="sidebar-logo">
-          <h2>UniNest</h2>
+          <h2>Baitly | بيتٌ لي</h2>
           <p>Admin Panel</p>
         </div>
 
@@ -935,8 +1542,9 @@ function ManageHousingsPage() {
           <div>
             <h1>Manage Dorms</h1>
             <p>
-              Add, edit, remove dorm listings, and manage rooms from the UniNest
-              platform.
+              {isLoading
+                ? "Loading dorm listings..."
+                : "Add, edit, remove dorm listings, and manage rooms from the Baitly platform."}
             </p>
           </div>
 
@@ -972,7 +1580,11 @@ function ManageHousingsPage() {
           {dorms.length === 0 ? (
             <div className="empty-housings">
               <h3>No dorms found</h3>
-              <p>Add your first dorm to start managing housing listings.</p>
+              <p>
+                {isLoading
+                  ? "Loading dorms..."
+                  : "Add your first dorm to start managing dorm listings."}
+              </p>
             </div>
           ) : (
             dorms.map((dorm, index) => {
@@ -991,12 +1603,20 @@ function ManageHousingsPage() {
               return (
                 <div className="housing-card" key={dorm.dorm_id}>
                   <div className="housing-image">
-                    <img src={image} alt={dorm.dorm_name} />
+                    <img src={getImageUrl(image)} alt={dorm.dorm_name} />
                   </div>
 
                   <div className="housing-info">
                     <div className="housing-title-row">
-                      <h2>{dorm.dorm_name || "Dorm Name"}</h2>
+                      <div>
+                        <h2>{dorm.dorm_name || "Dorm Name"}</h2>
+
+                        <p className="housing-location-line">
+                          <i className="fa-solid fa-location-dot"></i>
+                          {dorm.city || "-"}
+                          {dorm.area ? `, ${dorm.area}` : ""}
+                        </p>
+                      </div>
 
                       <span
                         className={
@@ -1009,140 +1629,161 @@ function ManageHousingsPage() {
                       </span>
                     </div>
 
-                    <p>
-                      <i className="fa-solid fa-school"></i>{" "}
-                      <strong>University:</strong> {dorm.university_name || "-"}
-                    </p>
+                    <div className="housing-main-details">
+                      <span>
+                        <i className="fa-solid fa-school"></i>
+                        <strong>University:</strong> {dorm.university_name || "-"}
+                      </span>
 
-                    <p>
-                      <i className="fa-solid fa-location-dot"></i>{" "}
-                      <strong>City:</strong> {dorm.city || "-"}
-                    </p>
+                      <span>
+                        <i className="fa-solid fa-bed"></i>
+                        <strong>Main Room:</strong> {dorm.main_room_type || "-"}
+                      </span>
 
-                    <p>
-                      <i className="fa-solid fa-map"></i>{" "}
-                      <strong>Area:</strong> {dorm.area || "-"}
-                    </p>
+                      <span>
+                        <i className="fa-solid fa-dollar-sign"></i>
+                        <strong>Price:</strong> ${dorm.base_price || 0} / month
+                      </span>
 
-                    <p>
-                      <i className="fa-solid fa-road"></i>{" "}
-                      <strong>Street:</strong> {dorm.street || "-"}
-                    </p>
-
-                    <p>
-                      <i className="fa-solid fa-building"></i>{" "}
-                      <strong>Building:</strong> {dorm.building_number || "-"}
-                    </p>
-
-                    <p>
-                      <i className="fa-solid fa-bed"></i>{" "}
-                      <strong>Main Room:</strong> {dorm.main_room_type || "-"}
-                    </p>
-
-                    <p>
-                      <i className="fa-solid fa-dollar-sign"></i>{" "}
-                      <strong>Base Price:</strong> ${dorm.base_price || 0} / month
-                    </p>
-
-                    <p>
-                      <i className="fa-solid fa-venus-mars"></i>{" "}
-                      <strong>Gender:</strong> {dorm.gender || "Mixed"}
-                    </p>
-
-                    <p>
-                      <i className="fa-solid fa-route"></i>{" "}
-                      <strong>Distance:</strong> {dorm.distance || "Near campus"}
-                    </p>
-
-                    <p>
-                      <i className="fa-solid fa-phone"></i>{" "}
-                      <strong>Contact:</strong> {dorm.contact_phone || "-"}
-                    </p>
-
-                    <p>
-                      <i className="fa-solid fa-user-check"></i>{" "}
-                      <strong>Eligibility:</strong>{" "}
-                      {dorm.eligibility_requirements ||
-                        "Available for students and employees"}
-                    </p>
-
-                    {dorm.gps_location && (
-                      <p>
-                        <i className="fa-solid fa-map-location-dot"></i>{" "}
-                        <strong>Map:</strong>{" "}
-                        <a href={dorm.gps_location} target="_blank" rel="noreferrer">
-                          Open Map
-                        </a>
-                      </p>
-                    )}
-
-                    <div className="description-box">
-                      <strong>Description:</strong>
-                      <p>{dorm.dorm_description || "No description available."}</p>
+                      <span>
+                        <i className="fa-solid fa-user-check"></i>
+                        <strong>Eligibility:</strong>{" "}
+                        {normalizeOldEligibility(dorm.eligibility_requirements)}
+                      </span>
                     </div>
 
-                    <div className="facilities-box">
-                      {facilities.length > 0 ? (
-                        facilities.map((facility, i) => (
-                          <span key={i}>{facility}</span>
-                        ))
-                      ) : (
-                        <span>No facilities</span>
-                      )}
-                    </div>
-
-                    <div className="rooms-summary">
+                    <div className="rooms-summary compact-summary">
                       <span>{rooms.length} Total Rooms</span>
                       <span>{availableRooms} Available</span>
                       <span>{fullRooms} Full</span>
                     </div>
 
-                    <div className="rooms-box">
-                      <h4>Rooms</h4>
+                    <button
+                      type="button"
+                      className="housing-more-toggle"
+                      onClick={() => toggleDormDetails(dorm.dorm_id)}
+                    >
+                      {expandedDorms[dorm.dorm_id]
+                        ? "Hide Details"
+                        : "Show More Details"}
+                      <i
+                        className={
+                          expandedDorms[dorm.dorm_id]
+                            ? "fa-solid fa-chevron-up"
+                            : "fa-solid fa-chevron-down"
+                        }
+                      ></i>
+                    </button>
 
-                      {rooms.length > 0 ? (
-                        rooms.map((room) => {
-                          const roomFacilities =
-                            facilityNames(room.facilities).join(", ") ||
-                            "No room facilities";
+                    {expandedDorms[dorm.dorm_id] && (
+                      <div className="housing-extra-details">
+                        <div className="extra-details-grid">
+                          <p>
+                            <i className="fa-solid fa-road"></i>
+                            <strong>Street:</strong> {dorm.street || "-"}
+                          </p>
 
-                          return (
-                            <span
-                              key={room.room_id}
-                              className={
-                                room.availability_status === "Available"
-                                  ? "room-available"
-                                  : "room-full"
-                              }
-                            >
-                              Room {room.room_number || "-"} •{" "}
-                              {room.room_type || "-"} • Capacity{" "}
-                              {room.room_capacity || 1} • Occupied{" "}
-                              {room.current_occupancy || 0}/
-                              {room.occupancy_limit || 1} • $
-                              {room.room_price || 0} •{" "}
-                              {room.availability_status || "Available"} •{" "}
-                              {room.available_from || "-"} to{" "}
-                              {room.available_to || "-"} • {roomFacilities}
-                            </span>
-                          );
-                        })
-                      ) : (
-                        <span>No rooms added</span>
-                      )}
-                    </div>
+                          <p>
+                            <i className="fa-solid fa-building"></i>
+                            <strong>Building:</strong>{" "}
+                            {dorm.building_number || "-"}
+                          </p>
+
+                          <p>
+                            <i className="fa-solid fa-phone"></i>
+                            <strong>Contact:</strong> {dorm.contact_phone || "-"}
+                          </p>
+
+                          {dorm.gps_location && (
+                            <p>
+                              <i className="fa-solid fa-map-location-dot"></i>
+                              <strong>Map:</strong>{" "}
+                              <a
+                                href={dorm.gps_location}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Open Map
+                              </a>
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="description-box">
+                          <strong>Description:</strong>
+                          <p>
+                            {dorm.dorm_description ||
+                              "No description available."}
+                          </p>
+                        </div>
+
+                        <div className="facilities-box">
+                          {facilities.length > 0 ? (
+                            facilities.map((facility, i) => (
+                              <span key={i}>{facility}</span>
+                            ))
+                          ) : (
+                            <span>No facilities</span>
+                          )}
+                        </div>
+
+                        <div className="rooms-box">
+                          <h4>Rooms</h4>
+
+                          {rooms.length > 0 ? (
+                            rooms.map((room) => {
+                              const roomFacilities =
+                                facilityNames(room.facilities).join(", ") ||
+                                "No room facilities";
+
+                              return (
+                                <span
+                                  key={room.room_id}
+                                  className={
+                                    room.availability_status === "Available"
+                                      ? "room-available"
+                                      : "room-full"
+                                  }
+                                >
+                                  Room {room.room_number || "-"} •{" "}
+                                  {room.room_type || "-"} • Capacity{" "}
+                                  {room.room_capacity || 1} • Occupied{" "}
+                                  {room.current_occupancy || 0}/
+                                  {room.occupancy_limit || 1} • $
+                                  {room.room_price || 0} •{" "}
+                                  {room.availability_status || "Available"} •{" "}
+                                  {room.available_from || "-"} to{" "}
+                                  {room.available_to || "-"} • {roomFacilities}
+                                </span>
+                              );
+                            })
+                          ) : (
+                            <span>No rooms added</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="housing-actions">
-                    <button className="view-btn" onClick={() => viewDorm(dorm.dorm_id)}>
-                      View
+                    <button
+                      className="view-btn"
+                      onClick={() => viewDorm(dorm.dorm_id)}
+                    >
+                      Preview
                     </button>
 
-                    <button className="edit-btn" onClick={() => openEditModal(index)}>
+                    <button
+                      className="edit-btn"
+                      onClick={() => openEditModal(index)}
+                    >
                       Edit
                     </button>
 
-                    <button className="delete-btn" onClick={() => deleteDorm(index)}>
+                    <button
+                      className="delete-btn"
+                      onClick={() => deleteDorm(index)}
+                    >
                       Delete
                     </button>
                   </div>
@@ -1155,7 +1796,10 @@ function ManageHousingsPage() {
 
       {showModal && (
         <div className="modal-overlay show" onClick={closeModal}>
-          <div className="modal-card" onClick={(event) => event.stopPropagation()}>
+          <div
+            className="modal-card"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="modal-header">
               <h2>{editIndex === "" ? "Add New Dorm" : "Edit Dorm"}</h2>
               <button className="close-btn" onClick={closeModal}>
@@ -1175,6 +1819,7 @@ function ManageHousingsPage() {
                     }
                     placeholder="Enter dorm name"
                     required
+                    disabled={isSaving}
                   />
                 </div>
 
@@ -1186,6 +1831,7 @@ function ManageHousingsPage() {
                       handleInputChange("university_name", event.target.value)
                     }
                     required
+                    disabled={isSaving}
                   >
                     <option value="">Select university</option>
                     {allowedUniversities.map((item) => (
@@ -1200,8 +1846,11 @@ function ManageHousingsPage() {
                   <label>City / Location</label>
                   <select
                     value={formData.city}
-                    onChange={(event) => handleInputChange("city", event.target.value)}
+                    onChange={(event) =>
+                      handleInputChange("city", event.target.value)
+                    }
                     required
+                    disabled={isSaving}
                   >
                     <option value="">Select city</option>
                     {allowedCities.map((item) => (
@@ -1217,8 +1866,11 @@ function ManageHousingsPage() {
                   <input
                     type="text"
                     value={formData.area}
-                    onChange={(event) => handleInputChange("area", event.target.value)}
+                    onChange={(event) =>
+                      handleInputChange("area", event.target.value)
+                    }
                     placeholder="Example: Hamra Main Area"
+                    disabled={isSaving}
                   />
                 </div>
 
@@ -1227,8 +1879,11 @@ function ManageHousingsPage() {
                   <input
                     type="text"
                     value={formData.street}
-                    onChange={(event) => handleInputChange("street", event.target.value)}
+                    onChange={(event) =>
+                      handleInputChange("street", event.target.value)
+                    }
                     placeholder="Example: Bliss Street"
+                    disabled={isSaving}
                   />
                 </div>
 
@@ -1241,6 +1896,7 @@ function ManageHousingsPage() {
                       handleInputChange("building_number", event.target.value)
                     }
                     placeholder="Example: B12"
+                    disabled={isSaving}
                   />
                 </div>
 
@@ -1253,6 +1909,7 @@ function ManageHousingsPage() {
                       handleInputChange("gps_location", event.target.value)
                     }
                     placeholder="Paste Google Maps link"
+                    disabled={isSaving}
                   />
                 </div>
 
@@ -1266,6 +1923,7 @@ function ManageHousingsPage() {
                     }
                     min="1"
                     required
+                    disabled={isSaving}
                   />
                 </div>
 
@@ -1277,6 +1935,7 @@ function ManageHousingsPage() {
                       handleInputChange("main_room_type", event.target.value)
                     }
                     required
+                    disabled={isSaving}
                   >
                     <option value="">Select room type</option>
                     {allowedRoomTypes.map((item) => (
@@ -1296,25 +1955,8 @@ function ManageHousingsPage() {
                       handleInputChange("sample_room_number", event.target.value)
                     }
                     required
+                    disabled={isSaving}
                   />
-                </div>
-
-                <div className="form-group">
-                  <label>Gender</label>
-                  <select
-                    value={formData.gender}
-                    onChange={(event) =>
-                      handleInputChange("gender", event.target.value)
-                    }
-                    required
-                  >
-                    <option value="">Select gender</option>
-                    {allowedGenders.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
                 </div>
 
                 <div className="form-group">
@@ -1333,6 +1975,7 @@ function ManageHousingsPage() {
                       handleInputChange("dorm_type", event.target.value)
                     }
                     required
+                    disabled={isSaving}
                   >
                     <option value="">Select dorm type</option>
                     {allowedDormTypes.map((item) => (
@@ -1344,18 +1987,6 @@ function ManageHousingsPage() {
                 </div>
 
                 <div className="form-group">
-                  <label>Distance</label>
-                  <input
-                    type="text"
-                    value={formData.distance}
-                    onChange={(event) =>
-                      handleInputChange("distance", event.target.value)
-                    }
-                    placeholder="Example: 5 minutes from campus"
-                  />
-                </div>
-
-                <div className="form-group">
                   <label>Contact</label>
                   <input
                     type="text"
@@ -1364,6 +1995,7 @@ function ManageHousingsPage() {
                       handleInputChange("contact_phone", event.target.value)
                     }
                     placeholder="Example: +961 70 000 000"
+                    disabled={isSaving}
                   />
                 </div>
 
@@ -1374,16 +2006,13 @@ function ManageHousingsPage() {
                     accept="image/*"
                     multiple
                     onChange={handleDormImages}
+                    disabled={isSaving}
                   />
 
                   <div className="dorm-images-preview">
                     {formData.images && formData.images.length > 0 ? (
                       formData.images.map((image, index) => (
-                        <img
-                          key={index}
-                          src={getImageUrl(image)}
-                          alt="Dorm"
-                        />
+                        <img key={index} src={getImageUrl(image)} alt="Dorm" />
                       ))
                     ) : (
                       <span>No images selected</span>
@@ -1401,6 +2030,7 @@ function ManageHousingsPage() {
                     handleInputChange("facilitiesText", event.target.value)
                   }
                   placeholder="Example: Wi-Fi, Laundry, Study Room, Parking"
+                  disabled={isSaving}
                 />
               </div>
 
@@ -1413,13 +2043,13 @@ function ManageHousingsPage() {
                     handleInputChange("dorm_description", event.target.value)
                   }
                   placeholder="Write a short description about this dorm"
+                  disabled={isSaving}
                 ></textarea>
               </div>
 
               <div className="form-group full-width">
                 <label>Eligibility Requirements</label>
-                <textarea
-                  rows="3"
+                <select
                   value={formData.eligibility_requirements}
                   onChange={(event) =>
                     handleInputChange(
@@ -1427,15 +2057,28 @@ function ManageHousingsPage() {
                       event.target.value
                     )
                   }
-                  placeholder="Example: Available for students and employees with valid documents"
-                ></textarea>
+                  required
+                  disabled={isSaving}
+                >
+                  <option value="">Select eligibility</option>
+                  {allowedEligibilityRequirements.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="rooms-management">
                 <div className="rooms-header">
                   <h3>Room Management</h3>
 
-                  <button type="button" className="add-room-btn" onClick={addRoomRow}>
+                  <button
+                    type="button"
+                    className="add-room-btn"
+                    onClick={addRoomRow}
+                    disabled={isSaving}
+                  >
                     <i className="fa-solid fa-plus"></i>
                     Add Room
                   </button>
@@ -1453,9 +2096,14 @@ function ManageHousingsPage() {
                             type="text"
                             value={room.room_number || ""}
                             onChange={(event) =>
-                              handleRoomChange(index, "room_number", event.target.value)
+                              handleRoomChange(
+                                index,
+                                "room_number",
+                                event.target.value
+                              )
                             }
                             required
+                            disabled={isSaving}
                           />
                         </div>
 
@@ -1464,9 +2112,14 @@ function ManageHousingsPage() {
                           <select
                             value={room.room_type || "Single Room"}
                             onChange={(event) =>
-                              handleRoomChange(index, "room_type", event.target.value)
+                              handleRoomChange(
+                                index,
+                                "room_type",
+                                event.target.value
+                              )
                             }
                             required
+                            disabled={isSaving}
                           >
                             {allowedRoomTypes.map((item) => (
                               <option key={item} value={item}>
@@ -1483,9 +2136,14 @@ function ManageHousingsPage() {
                             min="1"
                             value={room.room_capacity || 1}
                             onChange={(event) =>
-                              handleRoomChange(index, "room_capacity", event.target.value)
+                              handleRoomChange(
+                                index,
+                                "room_capacity",
+                                event.target.value
+                              )
                             }
                             required
+                            disabled={isSaving}
                           />
                         </div>
 
@@ -1503,6 +2161,7 @@ function ManageHousingsPage() {
                               )
                             }
                             required
+                            disabled={isSaving}
                           />
                         </div>
 
@@ -1520,6 +2179,7 @@ function ManageHousingsPage() {
                               )
                             }
                             required
+                            disabled={isSaving}
                           />
                         </div>
 
@@ -1530,9 +2190,14 @@ function ManageHousingsPage() {
                             min="1"
                             value={room.room_price || ""}
                             onChange={(event) =>
-                              handleRoomChange(index, "room_price", event.target.value)
+                              handleRoomChange(
+                                index,
+                                "room_price",
+                                event.target.value
+                              )
                             }
                             required
+                            disabled={isSaving}
                           />
                         </div>
 
@@ -1548,6 +2213,7 @@ function ManageHousingsPage() {
                               )
                             }
                             required
+                            disabled={isSaving}
                           >
                             <option value="Available">Available</option>
                             <option value="Full">Full</option>
@@ -1567,6 +2233,7 @@ function ManageHousingsPage() {
                               )
                             }
                             required
+                            disabled={isSaving}
                           />
                         </div>
 
@@ -1576,9 +2243,14 @@ function ManageHousingsPage() {
                             type="date"
                             value={room.available_to || getFutureDateInput(12)}
                             onChange={(event) =>
-                              handleRoomChange(index, "available_to", event.target.value)
+                              handleRoomChange(
+                                index,
+                                "available_to",
+                                event.target.value
+                              )
                             }
                             required
+                            disabled={isSaving}
                           />
                         </div>
 
@@ -1588,11 +2260,12 @@ function ManageHousingsPage() {
                             type="file"
                             accept="image/*"
                             onChange={(event) => handleRoomImage(event, index)}
+                            disabled={isSaving}
                           />
 
                           <div className="room-image-preview">
                             {room.image_url ? (
-                              <img src={room.image_url} alt="Room" />
+                              <img src={getImageUrl(room.image_url)} alt="Room" />
                             ) : (
                               <span>No image selected</span>
                             )}
@@ -1602,30 +2275,35 @@ function ManageHousingsPage() {
                         <div className="form-group room-facilities-group">
                           <label>Room Facilities</label>
 
-                          {["Wi-Fi", "Air Conditioning", "Laundry Access", "Parking"].map(
-                            (facility) => (
-                              <label className="facility-check" key={facility}>
-                                <input
-                                  type="checkbox"
-                                  checked={roomFacilityNames.includes(facility)}
-                                  onChange={(event) =>
-                                    handleRoomFacilityChange(
-                                      index,
-                                      facility,
-                                      event.target.checked
-                                    )
-                                  }
-                                />{" "}
-                                {facility}
-                              </label>
-                            )
-                          )}
+                          {[
+                            "Wi-Fi",
+                            "Air Conditioning",
+                            "Laundry Access",
+                            "Parking",
+                          ].map((facility) => (
+                            <label className="facility-check" key={facility}>
+                              <input
+                                type="checkbox"
+                                checked={roomFacilityNames.includes(facility)}
+                                disabled={isSaving}
+                                onChange={(event) =>
+                                  handleRoomFacilityChange(
+                                    index,
+                                    facility,
+                                    event.target.checked
+                                  )
+                                }
+                              />{" "}
+                              {facility}
+                            </label>
+                          ))}
                         </div>
 
                         <button
                           type="button"
                           className="remove-room-btn"
                           onClick={() => removeRoomRow(index)}
+                          disabled={isSaving}
                         >
                           <i className="fa-solid fa-trash"></i>
                         </button>
@@ -1644,12 +2322,17 @@ function ManageHousingsPage() {
               </div>
 
               <div className="modal-actions">
-                <button type="button" className="cancel-btn" onClick={closeModal}>
+                <button
+                  type="button"
+                  className="cancel-btn"
+                  onClick={closeModal}
+                  disabled={isSaving}
+                >
                   Cancel
                 </button>
 
-                <button type="submit" className="save-btn">
-                  Save Dorm
+                <button type="submit" className="save-btn" disabled={isSaving}>
+                  {isSaving ? "Saving..." : "Save Dorm"}
                 </button>
               </div>
             </form>

@@ -1,56 +1,234 @@
+import { useEffect, useState } from "react";
 import "./AdminDashboardPage.css";
-import { housingsData } from "../data/housingsData";
+import { apiRequest, bookingApi, getArrayFromResponse } from "../api/api";
 
 function AdminDashboardPage() {
+  const [dorms, setDorms] = useState([]);
+  const [residents, setResidents] = useState([]);
+  const [bookings, setBookings] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [maintenanceRequests, setMaintenanceRequests] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const role = localStorage.getItem("loggedInRole");
+
+    if (role !== "admin") {
+      window.location.href = "/login";
+      return;
+    }
+
+    loadAdminDashboardData();
+  }, []);
+
   const logout = (event) => {
     event.preventDefault();
 
-    localStorage.removeItem("loggedInAdminId");
-    localStorage.removeItem("loggedInResidentId");
-    localStorage.removeItem("loggedInUser");
-    localStorage.removeItem("loggedInUserEmail");
-    localStorage.removeItem("loggedInRole");
-    localStorage.removeItem("loggedInUserType");
+
+    const confirmLogout = window.confirm("Are you sure you want to log out?");
+
+
+    if (!confirmLogout) {
+      return;
+    }
+
+
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("loggedInToken");
+    localStorage.removeItem("token");
+
+  localStorage.removeItem("loggedInAdminId");
+  localStorage.removeItem("loggedInResidentId");
+  localStorage.removeItem("loggedInMaintenanceId");
+  localStorage.removeItem("maintenance_id");
+
+  localStorage.removeItem("loggedInUser");
+  localStorage.removeItem("loggedInUserEmail");
+  localStorage.removeItem("loggedInRole");
+  localStorage.removeItem("loggedInUserType");
+
 
     window.location.href = "/";
   };
 
+  const formatStatus = (status) => {
+    const value = String(status || "Pending").trim().toLowerCase();
+
+    if (value === "pending") return "Pending";
+    if (value === "approved") return "Approved";
+    if (value === "rejected") return "Rejected";
+    if (value === "cancelled") return "Cancelled";
+    if (value === "paid") return "Paid";
+    if (value === "completed") return "Completed";
+    if (value === "refunded") return "Refunded";
+    if (value === "in_progress") return "In Progress";
+    if (value === "in progress") return "In Progress";
+    if (value === "visible") return "Visible";
+    if (value === "hidden") return "Hidden";
+    if (value === "available") return "Available";
+    if (value === "full") return "Full";
+
+    return status || "Pending";
+  };
+
+  const loadAdminDashboardData = async () => {
+    setIsLoading(true);
+
+    try {
+      const dormsResponse = await apiRequest("/api/dorms");
+      setDorms(getArrayFromResponse(dormsResponse));
+    } catch (error) {
+      console.warn("Could not load dorms:", error);
+      setDorms([]);
+    }
+
+    try {
+      const residentsResponse = await apiRequest("/api/residents");
+      setResidents(getArrayFromResponse(residentsResponse));
+    } catch (error) {
+      console.warn("Could not load residents:", error);
+      setResidents([]);
+    }
+
+    try {
+      const bookingsResponse = await bookingApi.getBookings();
+      setBookings(getArrayFromResponse(bookingsResponse));
+    } catch (error) {
+      console.error("Could not load bookings:", error);
+
+      if (
+        error.message &&
+        error.message.toLowerCase().includes("unauthorized")
+      ) {
+        alert("Please login again as admin.");
+        window.location.href = "/login";
+        return;
+      }
+
+      setBookings([]);
+    }
+
+    try {
+      const paymentsResponse = await apiRequest("/api/payments");
+      setPayments(getArrayFromResponse(paymentsResponse));
+    } catch (error) {
+      console.warn("Could not load payments:", error);
+      setPayments([]);
+    }
+
+    try {
+      const maintenanceResponse = await apiRequest("/api/maintenance-requests");
+      setMaintenanceRequests(getArrayFromResponse(maintenanceResponse));
+    } catch (error) {
+      console.warn("Could not load maintenance requests:", error);
+      setMaintenanceRequests([]);
+    }
+
+    try {
+      const reviewsResponse = await apiRequest("/api/reviews");
+      setReviews(getArrayFromResponse(reviewsResponse));
+    } catch (error) {
+      console.warn("Could not load reviews:", error);
+      setReviews([]);
+    }
+
+    setIsLoading(false);
+  };
+
   const normalizeDorm = (dorm) => {
+    const rooms = Array.isArray(dorm.rooms) ? dorm.rooms : [];
+
+    const hasAvailableRoom = rooms.some((room) => {
+      const status = String(room.availability_status || "").toLowerCase();
+      return status === "available";
+    });
+
     return {
       ...dorm,
       dorm_id: dorm.dorm_id || dorm.id,
       dorm_name: dorm.dorm_name || dorm.name || "Dorm Name",
-      availability_status:
+      availability_status: formatStatus(
         dorm.availability_status ||
-        dorm.status ||
-        dorm.availability ||
-        "Available",
+          dorm.status ||
+          dorm.availability ||
+          (hasAvailableRoom ? "available" : "available")
+      ),
     };
   };
 
   const normalizeResident = (resident) => {
+    const user = resident.user || {};
+
+    const firstName =
+      resident.first_name || resident.firstName || user.first_name || "";
+    const lastName =
+      resident.last_name || resident.lastName || user.last_name || "";
+
+    const fullName =
+      resident.full_name ||
+      resident.fullName ||
+      resident.name ||
+      user.full_name ||
+      user.name ||
+      (firstName + " " + lastName).trim() ||
+      "Resident";
+
     return {
       ...resident,
       resident_id: resident.resident_id || resident.id,
-      first_name: resident.first_name || resident.firstName || "",
-      last_name: resident.last_name || resident.lastName || "",
-      email: resident.email || "",
-      user_type: resident.user_type || resident.role || "student",
+      first_name: firstName,
+      last_name: lastName,
+      full_name: fullName,
+      email: resident.email || user.email || "",
+      user_type: resident.user_type || resident.role || resident.user_type || "student",
+      role: resident.role || resident.user_type || "student",
     };
   };
 
+  const getFirstPaymentFromBooking = (booking) => {
+    if (Array.isArray(booking.payments) && booking.payments.length > 0) {
+      return booking.payments[0];
+    }
+
+    if (booking.payment) {
+      return booking.payment;
+    }
+
+    const foundPayment = payments.find((payment) => {
+      return (
+        Number(payment.booking_id || payment.bookingId) ===
+        Number(booking.booking_id || booking.id)
+      );
+    });
+
+    return foundPayment || {};
+  };
+
   const normalizeBooking = (booking) => {
+    const room = booking.room || {};
+    const dorm = booking.dorm || room.dorm || {};
+    const resident = booking.resident || {};
+    const residentUser = resident.user || {};
+    const payment = getFirstPaymentFromBooking(booking);
+
     return {
       ...booking,
 
       booking_id: booking.booking_id || booking.id,
 
-      resident_id: booking.resident_id || "",
+      resident_id:
+        booking.resident_id || resident.resident_id || resident.id || "",
+
       resident_name:
         booking.resident_name ||
         booking.residentName ||
         booking.userName ||
         booking.studentName ||
+        resident.full_name ||
+        resident.name ||
+        residentUser.full_name ||
+        residentUser.name ||
         "Resident",
 
       email:
@@ -58,18 +236,38 @@ function AdminDashboardPage() {
         booking.userEmail ||
         booking.studentEmail ||
         booking.residentEmail ||
+        resident.email ||
+        residentUser.email ||
         "",
 
-      dorm_id: booking.dorm_id || booking.housingId,
-      dorm_name: booking.dorm_name || booking.housingName || "Dorm",
+      dorm_id:
+        booking.dorm_id ||
+        booking.housingId ||
+        dorm.dorm_id ||
+        dorm.id ||
+        room.dorm_id,
 
-      room_id: booking.room_id || booking.roomId || "",
-      room_number: booking.room_number || booking.roomNumber || "-",
-      room_type: booking.room_type || booking.roomType || "Room",
+      dorm_name:
+        booking.dorm_name ||
+        booking.housingName ||
+        dorm.dorm_name ||
+        dorm.name ||
+        "Dorm",
 
-      booking_status: booking.booking_status || booking.status || "Pending",
-      payment_status:
-        booking.payment_status || booking.paymentStatus || "Pending",
+      room_id: booking.room_id || booking.roomId || room.room_id || "",
+      room_number:
+        booking.room_number || booking.roomNumber || room.room_number || "-",
+      room_type:
+        booking.room_type || booking.roomType || room.room_type || "Room",
+
+      booking_status: formatStatus(booking.booking_status || booking.status),
+
+      payment_status: formatStatus(
+        booking.payment_status ||
+          booking.paymentStatus ||
+          payment.payment_status ||
+          "Pending"
+      ),
 
       created_at:
         booking.created_at ||
@@ -81,28 +279,57 @@ function AdminDashboardPage() {
   };
 
   const normalizePayment = (payment) => {
+    const booking = payment.booking || {};
+    const room = booking.room || {};
+    const dorm = booking.dorm || room.dorm || {};
+
     return {
       ...payment,
-      payment_id: payment.payment_id || payment.paymentId,
-      booking_id: payment.booking_id || payment.bookingId,
+      payment_id: payment.payment_id || payment.paymentId || payment.id,
+      booking_id: payment.booking_id || payment.bookingId || booking.booking_id,
       amount: Number(payment.amount || 0),
-      payment_status: payment.payment_status || payment.status || "Pending",
+      payment_status: formatStatus(payment.payment_status || payment.status),
+      dorm_name:
+        payment.dorm_name ||
+        payment.housingName ||
+        dorm.dorm_name ||
+        dorm.name ||
+        "Dorm",
     };
   };
 
   const normalizeMaintenanceRequest = (request) => {
+    const booking = request.booking || {};
+    const room = request.room || booking.room || {};
+    const dorm = request.dorm || booking.dorm || room.dorm || {};
+    const resident = request.resident || booking.resident || {};
+    const residentUser = resident.user || {};
+
     return {
       ...request,
 
-      request_id: request.request_id || request.id,
-      booking_id: request.booking_id || request.bookingId,
+      request_id:
+        request.maintenance_request_id ||
+        request.request_id ||
+        request.id,
 
-      resident_id: request.resident_id || "",
+      booking_id: request.booking_id || request.bookingId || booking.booking_id,
+
+      resident_id:
+        request.resident_id ||
+        booking.resident_id ||
+        resident.resident_id ||
+        "",
+
       resident_name:
         request.resident_name ||
         request.residentName ||
         request.userName ||
         request.studentName ||
+        resident.full_name ||
+        resident.name ||
+        residentUser.full_name ||
+        residentUser.name ||
         "Resident",
 
       email:
@@ -110,20 +337,31 @@ function AdminDashboardPage() {
         request.residentEmail ||
         request.userEmail ||
         request.studentEmail ||
+        resident.email ||
+        residentUser.email ||
         "",
 
-      dorm_id: request.dorm_id || request.housingId,
+      dorm_id: request.dorm_id || request.housingId || dorm.dorm_id,
       dorm_name:
-        request.dorm_name || request.housingName || request.currentHousing || "Dorm",
+        request.dorm_name ||
+        request.housingName ||
+        request.currentHousing ||
+        dorm.dorm_name ||
+        dorm.name ||
+        "Dorm",
 
       request_title:
-        request.request_title || request.title || "Maintenance Request",
+        request.request_title ||
+        request.title ||
+        request.request_description ||
+        "Maintenance Request",
 
-      request_status: request.request_status || request.status || "Pending",
+      request_status: formatStatus(request.request_status || request.status),
 
       request_date:
         request.request_date ||
         request.submittedDate ||
+        request.created_at ||
         request.createdAt ||
         request.date ||
         "",
@@ -138,72 +376,14 @@ function AdminDashboardPage() {
       dorm_id: review.dorm_id || review.housingId,
       rating: Number(review.rating || 0),
       review_comment: review.review_comment || review.comment || "",
-      review_status: review.review_status || review.status || "Visible",
+      review_status: formatStatus(review.review_status || review.status || "Visible"),
       created_at: review.created_at || review.createdAt || review.date || "",
     };
   };
 
-  const getDorms = () => {
-    const savedDorms = JSON.parse(localStorage.getItem("dorms"));
-    const savedHousings = JSON.parse(localStorage.getItem("housings"));
-
-    if (savedDorms && Array.isArray(savedDorms) && savedDorms.length > 0) {
-      return savedDorms.map(normalizeDorm);
-    }
-
-    if (
-      savedHousings &&
-      Array.isArray(savedHousings) &&
-      savedHousings.length > 0
-    ) {
-      const normalizedDorms = savedHousings.map(normalizeDorm);
-      localStorage.setItem("dorms", JSON.stringify(normalizedDorms));
-      return normalizedDorms;
-    }
-
-    if (housingsData && Array.isArray(housingsData)) {
-      const normalizedDorms = housingsData.map(normalizeDorm);
-      localStorage.setItem("dorms", JSON.stringify(normalizedDorms));
-      localStorage.setItem("housings", JSON.stringify(normalizedDorms));
-      return normalizedDorms;
-    }
-
-    return [];
-  };
-
-  const getResidents = () => {
-    const residents = JSON.parse(localStorage.getItem("residents"));
-    const users = JSON.parse(localStorage.getItem("users"));
-
-    if (residents && Array.isArray(residents)) {
-      return residents.map(normalizeResident);
-    }
-
-    if (users && Array.isArray(users)) {
-      return users.map(normalizeResident);
-    }
-
-    return [];
-  };
-
-  const getBookings = () => {
-    return JSON.parse(localStorage.getItem("studentBookings")) || [];
-  };
-
-  const getPayments = () => {
-    return JSON.parse(localStorage.getItem("payments")) || [];
-  };
-
-  const getMaintenanceRequests = () => {
-    return JSON.parse(localStorage.getItem("maintenanceRequests")) || [];
-  };
-
-  const getReviews = () => {
-    return JSON.parse(localStorage.getItem("reviews")) || [];
-  };
-
   const isPaid = (value) => {
-    return value === "Completed" || value === "Paid";
+    const status = formatStatus(value);
+    return status === "Completed" || status === "Paid";
   };
 
   const getNewestValue = (item, idFields) => {
@@ -227,29 +407,34 @@ function AdminDashboardPage() {
     });
   };
 
-  const dorms = getDorms();
+  const normalizedDorms = dorms.map(normalizeDorm);
 
-  const residents = getResidents().filter((resident) => {
-    const userType = String(resident.user_type || "").toLowerCase();
-    return userType === "student" || userType === "employee";
-  });
+  const normalizedResidents = residents
+    .map(normalizeResident)
+    .filter((resident) => {
+      const userType = String(
+        resident.user_type || resident.role || ""
+      ).toLowerCase();
 
-  const bookings = getBookings().map(normalizeBooking);
-  const payments = getPayments().map(normalizePayment);
-  const maintenanceRequests = getMaintenanceRequests().map(
+      return userType === "student" || userType === "employee";
+    });
+
+  const normalizedBookings = bookings.map(normalizeBooking);
+  const normalizedPayments = payments.map(normalizePayment);
+  const normalizedMaintenanceRequests = maintenanceRequests.map(
     normalizeMaintenanceRequest
   );
-  const reviews = getReviews().map(normalizeReview);
+  const normalizedReviews = reviews.map(normalizeReview);
 
-  const approvedBookings = bookings.filter(
+  const approvedBookings = normalizedBookings.filter(
     (booking) => booking.booking_status === "Approved"
   ).length;
 
-  const pendingBookings = bookings.filter(
+  const pendingBookings = normalizedBookings.filter(
     (booking) => booking.booking_status === "Pending"
   ).length;
 
-  const completedPayments = payments.filter((payment) =>
+  const completedPayments = normalizedPayments.filter((payment) =>
     isPaid(payment.payment_status)
   );
 
@@ -257,34 +442,39 @@ function AdminDashboardPage() {
     return total + Number(payment.amount || 0);
   }, 0);
 
-  const openMaintenance = maintenanceRequests.filter((request) => {
+  const openMaintenance = normalizedMaintenanceRequests.filter((request) => {
     return (
       request.request_status === "Pending" ||
       request.request_status === "In Progress"
     );
   }).length;
 
-  const recentBookings = sortByNewest(bookings, ["booking_id", "id"]).slice(
-    0,
-    5
-  );
+  const recentBookings = sortByNewest(normalizedBookings, [
+    "booking_id",
+    "id",
+  ]).slice(0, 5);
 
-  const recentMaintenance = sortByNewest(maintenanceRequests, [
+  const recentMaintenance = sortByNewest(normalizedMaintenanceRequests, [
     "request_id",
+    "maintenance_request_id",
     "id",
   ]).slice(0, 5);
 
   const getMaintenanceStatusClass = (status) => {
-    if (status === "In Progress") return "progress";
-    if (status === "Resolved") return "resolved";
+    const formattedStatus = formatStatus(status);
+
+    if (formattedStatus === "In Progress") return "progress";
+    if (formattedStatus === "Completed") return "resolved";
+    if (formattedStatus === "Resolved") return "resolved";
+
     return "pending";
   };
 
   return (
-    <div className="admin-layout">
+    <div className="admin-page admin-layout">
       <aside className="admin-sidebar">
         <div className="sidebar-logo">
-          <h2>UniNest</h2>
+          <h2>Baitly | بيتٌ لي</h2>
           <p>Admin Panel</p>
         </div>
 
@@ -344,8 +534,9 @@ function AdminDashboardPage() {
           <div>
             <h1>Admin Dashboard</h1>
             <p>
-              Monitor dorms, residents, bookings, payments, maintenance, and
-              reviews.
+              {isLoading
+                ? "Loading dashboard data..."
+                : "Monitor dorms, residents, bookings, payments, maintenance, and reviews."}
             </p>
           </div>
 
@@ -358,7 +549,7 @@ function AdminDashboardPage() {
               <i className="fa-solid fa-building"></i>
             </div>
             <div>
-              <h3>{dorms.length}</h3>
+              <h3>{normalizedDorms.length}</h3>
               <p>Total Dorms</p>
             </div>
           </div>
@@ -368,7 +559,7 @@ function AdminDashboardPage() {
               <i className="fa-solid fa-users"></i>
             </div>
             <div>
-              <h3>{residents.length}</h3>
+              <h3>{normalizedResidents.length}</h3>
               <p>Total Residents</p>
             </div>
           </div>
@@ -378,7 +569,7 @@ function AdminDashboardPage() {
               <i className="fa-solid fa-bed"></i>
             </div>
             <div>
-              <h3>{bookings.length}</h3>
+              <h3>{normalizedBookings.length}</h3>
               <p>Total Bookings</p>
             </div>
           </div>
@@ -428,7 +619,7 @@ function AdminDashboardPage() {
               <i className="fa-solid fa-star"></i>
             </div>
             <div>
-              <h3>{reviews.length}</h3>
+              <h3>{normalizedReviews.length}</h3>
               <p>Total Reviews</p>
             </div>
           </div>
@@ -476,7 +667,11 @@ function AdminDashboardPage() {
             <div className="booking-request-list">
               {recentBookings.length === 0 ? (
                 <div className="empty-message">
-                  <p>No booking requests yet.</p>
+                  <p>
+                    {isLoading
+                      ? "Loading booking requests..."
+                      : "No booking requests yet."}
+                  </p>
                 </div>
               ) : (
                 recentBookings.map((booking) => {
@@ -520,7 +715,11 @@ function AdminDashboardPage() {
             <div className="maintenance-list">
               {recentMaintenance.length === 0 ? (
                 <div className="empty-message">
-                  <p>No maintenance requests yet.</p>
+                  <p>
+                    {isLoading
+                      ? "Loading maintenance requests..."
+                      : "No maintenance requests yet."}
+                  </p>
                 </div>
               ) : (
                 recentMaintenance.map((request) => {

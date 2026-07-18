@@ -1,185 +1,40 @@
+import { useState } from "react";
+import { authApi } from "../api/api";
 import "./LoginPage.css";
 
 function ForgotPasswordPage() {
-  const formatDateToday = () => {
-    return new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  };
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("resident");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const normalizeUserType = (userType) => {
-    const value = String(userType || "student").toLowerCase();
-
-    if (value === "employee") {
-      return "employee";
-    }
-
-    if (value === "admin") {
-      return "admin";
-    }
-
-    return "student";
-  };
-
-  const splitFullName = (fullName) => {
-    const parts = fullName
-      .trim()
-      .split(" ")
-      .filter((part) => part !== "");
-
-    const firstName = parts[0] || "";
-    const lastName = parts.length > 1 ? parts.slice(1).join(" ") : "";
-
-    return {
-      first_name: firstName,
-      last_name: lastName,
-    };
-  };
-
-  const normalizeResident = (resident) => {
-    const oldFullName = resident.fullName || resident.name || "";
-    const splitName = splitFullName(oldFullName);
-
-    const firstName =
-      resident.first_name || resident.firstName || splitName.first_name || "";
-
-    const lastName =
-      resident.last_name || resident.lastName || splitName.last_name || "";
-
-    const userType = normalizeUserType(resident.user_type || resident.role);
-
-    const residentId =
-      resident.resident_id ||
-      resident.id ||
-      Date.now() + Math.floor(Math.random() * 1000);
-
-    const fullName = (firstName + " " + lastName).trim();
-
-    return {
-      ...resident,
-
-      resident_id: residentId,
-      first_name: firstName,
-      last_name: lastName,
-      email: resident.email || "",
-      password: resident.password || "",
-      phone: resident.phone || "",
-      user_type: userType,
-
-      university_name:
-        userType === "student"
-          ? resident.university_name || resident.university || ""
-          : "",
-
-      major: userType === "student" ? resident.major || "" : "",
-
-      company_name:
-        userType === "employee"
-          ? resident.company_name || resident.company || ""
-          : "",
-
-      job_position:
-        userType === "employee"
-          ? resident.job_position || resident.jobTitle || ""
-          : "",
-
-      profile_image: resident.profile_image || resident.profileImage || "",
-      created_at: resident.created_at || resident.createdAt || formatDateToday(),
-      updated_at: resident.updated_at || resident.updatedAt || "",
-
-      // Compatibility with old pages
-      id: residentId,
-      fullName: fullName,
-      name: fullName,
-      role: userType,
-      university:
-        userType === "student"
-          ? resident.university_name || resident.university || ""
-          : "",
-      company:
-        userType === "employee"
-          ? resident.company_name || resident.company || ""
-          : "",
-      jobTitle:
-        userType === "employee"
-          ? resident.job_position || resident.jobTitle || ""
-          : "",
-      profileImage: resident.profile_image || resident.profileImage || "",
-      createdAt: resident.created_at || resident.createdAt || formatDateToday(),
-      updatedAt: resident.updated_at || resident.updatedAt || "",
-    };
-  };
-
-  const saveResidentsData = (residents) => {
-    const normalizedResidents = residents.map(normalizeResident);
-
-    localStorage.setItem("residents", JSON.stringify(normalizedResidents));
-    localStorage.setItem("users", JSON.stringify(normalizedResidents));
-  };
-
-  const getResidentsData = () => {
-    const residents = JSON.parse(localStorage.getItem("residents"));
-    const users = JSON.parse(localStorage.getItem("users"));
-
-    if (residents && Array.isArray(residents)) {
-      return residents.map(normalizeResident);
-    }
-
-    if (users && Array.isArray(users)) {
-      const normalizedResidents = users.map(normalizeResident);
-      saveResidentsData(normalizedResidents);
-      return normalizedResidents;
-    }
-
-    return [];
-  };
-
-  const handleForgotPassword = (event) => {
+  const handleForgotPassword = async (event) => {
     event.preventDefault();
 
-    const email = event.target.email.value.trim().toLowerCase();
-    const newPassword = event.target.newPassword.value.trim();
-    const confirmPassword = event.target.confirmPassword.value.trim();
+    const cleanEmail = email.trim().toLowerCase();
 
-    if (!email || !newPassword || !confirmPassword) {
-      alert("Please fill all fields.");
+    if (!cleanEmail) {
+      alert("Please enter your email.");
       return;
     }
 
-    if (newPassword.length < 6) {
-      alert("Password must be at least 6 characters.");
-      return;
+    setIsSubmitting(true);
+
+    try {
+      await authApi.forgotPassword({
+        email: cleanEmail,
+        role: role,
+      });
+
+      alert(
+        "Password reset link has been sent. Please check your email or laravel.log."
+      );
+
+      window.location.href = "/login";
+    } catch (error) {
+      console.error("Forgot password failed:", error);
+      alert(error.message || "Password reset link could not be sent.");
+      setIsSubmitting(false);
     }
-
-    if (newPassword !== confirmPassword) {
-      alert("Passwords do not match.");
-      return;
-    }
-
-    let residents = getResidentsData();
-
-    const residentIndex = residents.findIndex((resident) => {
-      return (resident.email || "").toLowerCase() === email;
-    });
-
-    if (residentIndex === -1) {
-      alert("No account found with this email.");
-      return;
-    }
-
-    residents[residentIndex] = normalizeResident({
-      ...residents[residentIndex],
-      password: newPassword,
-      updated_at: formatDateToday(),
-      updatedAt: formatDateToday(),
-    });
-
-    saveResidentsData(residents);
-
-    alert("Password reset successfully. You can now login.");
-    window.location.href = "/login";
   };
 
   return (
@@ -187,14 +42,14 @@ function ForgotPasswordPage() {
       <div className="login-brand">
         <a href="/" className="brand-logo">
           <i className="fa-solid fa-building-user"></i>
-          UniNest
+          Baitly | بيتٌ لي
         </a>
 
         <h1>Reset Password</h1>
 
         <p>
-          Enter your registered email and create a new password to access your
-          UniNest account again.
+          Enter your registered email and we will send you a secure password
+          reset link.
         </p>
 
         <div className="brand-features">
@@ -205,7 +60,7 @@ function ForgotPasswordPage() {
 
           <div>
             <i className="fa-solid fa-key"></i>
-            <span>Reset your password easily</span>
+            <span>Reset your password safely</span>
           </div>
 
           <div>
@@ -219,7 +74,7 @@ function ForgotPasswordPage() {
         <div className="login-card">
           <div className="login-page-header">
             <h2>Forgot Password</h2>
-            <p>Reset your UniNest account password</p>
+            <p>Receive a reset link for your Baitly account</p>
           </div>
 
           <form id="forgotPasswordForm" onSubmit={handleForgotPassword}>
@@ -228,49 +83,44 @@ function ForgotPasswordPage() {
 
               <div className="input-box">
                 <i className="fa-solid fa-envelope"></i>
+
                 <input
                   type="email"
                   id="email"
                   name="email"
                   placeholder="Enter your registered email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  disabled={isSubmitting}
                   required
                 />
               </div>
             </div>
 
             <div className="form-group">
-              <label htmlFor="newPassword">New Password</label>
+              <label htmlFor="role">Account Type</label>
 
-              <div className="input-box">
-                <i className="fa-solid fa-lock"></i>
-                <input
-                  type="password"
-                  id="newPassword"
-                  name="newPassword"
-                  placeholder="Enter new password"
+              <div className="input-box select-input-box">
+                <i className="fa-solid fa-user"></i>
+
+                <select
+                  id="role"
+                  name="role"
+                  value={role}
+                  onChange={(event) => setRole(event.target.value)}
+                  disabled={isSubmitting}
                   required
-                />
+                >
+                  <option value="resident">Student / Employee</option>
+                  <option value="admin">Admin</option>
+                  <option value="maintenance_staff">Maintenance Staff</option>
+                </select>
               </div>
             </div>
 
-            <div className="form-group">
-              <label htmlFor="confirmPassword">Confirm New Password</label>
-
-              <div className="input-box">
-                <i className="fa-solid fa-lock"></i>
-                <input
-                  type="password"
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  placeholder="Confirm new password"
-                  required
-                />
-              </div>
-            </div>
-
-            <button type="submit">
-              <i className="fa-solid fa-key"></i>
-              Reset Password
+            <button type="submit" disabled={isSubmitting}>
+              <i className="fa-solid fa-paper-plane"></i>
+              {isSubmitting ? "Sending Reset Link..." : "Send Reset Link"}
             </button>
           </form>
 

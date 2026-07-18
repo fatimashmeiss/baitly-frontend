@@ -1,26 +1,72 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./PaymentPage.css";
+import {
+  apiRequest,
+  bookingApi,
+  getArrayFromResponse,
+  paymentApi,
+} from "../api/api";
 
 function PaymentPage() {
   const params = new URLSearchParams(window.location.search);
-  const bookingId = Number(params.get("bookingId"));
+  const bookingIdFromUrl = Number(params.get("bookingId") || 0);
 
-  const loggedInUser = localStorage.getItem("loggedInUser");
-  const loggedInUserEmail = localStorage.getItem("loggedInUserEmail") || "";
-  const loggedInRole = localStorage.getItem("loggedInRole");
+  const loggedInUser = localStorage.getItem("loggedInUser") || "Resident";
+  const loggedInUserEmail =
+    localStorage.getItem("loggedInUserEmail") || "";
+  const loggedInRole =
+    localStorage.getItem("loggedInRole") || "";
   const loggedInUserType =
     localStorage.getItem("loggedInUserType") || loggedInRole;
-  const loggedInResidentId = localStorage.getItem("loggedInResidentId");
+  const loggedInResidentId =
+    localStorage.getItem("loggedInResidentId") || "";
 
-  const [paymentMethod, setPaymentMethod] = useState("");
-  const [cardNumber, setCardNumber] = useState("");
-  const [cardHolder, setCardHolder] = useState("");
+  const [bookings, setBookings] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+
+  const [selectedBookingId, setSelectedBookingId] = useState(
+    bookingIdFromUrl || ""
+  );
+  const [paymentMethod, setPaymentMethod] = useState("Stripe Checkout");
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    const role = String(
+      localStorage.getItem("loggedInUserType") ||
+        localStorage.getItem("loggedInRole") ||
+        ""
+    ).toLowerCase();
+
+    if (role !== "student" && role !== "employee" && role !== "resident") {
+      window.location.href = "/login";
+      return;
+    }
+
+    loadPaymentData();
+    loadNotifications();
+  }, []);
 
   const logout = (event) => {
     event.preventDefault();
 
+    const confirmLogout = window.confirm("Are you sure you want to log out?");
+
+    if (!confirmLogout) {
+      return;
+    }
+
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("loggedInToken");
+    localStorage.removeItem("token");
+
     localStorage.removeItem("loggedInAdminId");
     localStorage.removeItem("loggedInResidentId");
+    localStorage.removeItem("loggedInMaintenanceId");
+    localStorage.removeItem("maintenance_id");
+
     localStorage.removeItem("loggedInUser");
     localStorage.removeItem("loggedInUserEmail");
     localStorage.removeItem("loggedInRole");
@@ -29,28 +75,33 @@ function PaymentPage() {
     window.location.href = "/";
   };
 
-  const getBookings = () => {
-    return JSON.parse(localStorage.getItem("studentBookings")) || [];
+  const formatStatus = (status) => {
+    const value = String(status || "Pending").trim().toLowerCase();
+
+    if (value === "pending") return "Pending";
+    if (value === "approved") return "Approved";
+    if (value === "rejected") return "Rejected";
+    if (value === "cancelled") return "Cancelled";
+    if (value === "paid") return "Paid";
+    if (value === "completed") return "Completed";
+    if (value === "refunded") return "Refunded";
+
+    return status || "Pending";
   };
 
-  const saveBookings = (bookings) => {
-    localStorage.setItem("studentBookings", JSON.stringify(bookings));
+  const getStatusClass = (status) => {
+    return String(status || "Pending")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "-");
   };
 
-  const getPayments = () => {
-    return JSON.parse(localStorage.getItem("payments")) || [];
-  };
-
-  const savePayments = (payments) => {
-    localStorage.setItem("payments", JSON.stringify(payments));
-  };
-
-  const getNotifications = () => {
+  const getLocalNotifications = () => {
     return JSON.parse(localStorage.getItem("notifications")) || [];
   };
 
-  const saveNotifications = (notifications) => {
-    localStorage.setItem("notifications", JSON.stringify(notifications));
+  const saveLocalNotifications = (items) => {
+    localStorage.setItem("notifications", JSON.stringify(items));
   };
 
   const formatDateToday = () => {
@@ -61,358 +112,843 @@ function PaymentPage() {
     });
   };
 
-  const addNotification = (residentId, notificationType, title, message) => {
-    if (!residentId && !loggedInUserEmail) return;
+  const normalizeReadValue = (value) => {
+    return (
+      value === true ||
+      value === 1 ||
+      value === "1" ||
+      value === "true" ||
+      value === "read"
+    );
+  };
 
-    const notifications = getNotifications();
-    const notificationId = Date.now() + Math.floor(Math.random() * 1000);
+  const normalizeNotification = (notification) => {
+    const readValue =
+      notification.is_read !== undefined
+        ? notification.is_read
+        : notification.isRead;
+
+    return {
+      ...notification,
+      notification_id:
+        notification.notification_id ||
+        notification.id ||
+        notification.notificationId,
+      resident_id:
+        notification.resident_id || notification.residentId || "",
+      email:
+        notification.email ||
+        notification.userEmail ||
+        notification.residentEmail ||
+        "",
+      title: notification.title || "Notification",
+      message: notification.message || "-",
+      notification_type:
+        notification.notification_type ||
+        notification.type ||
+        "notification",
+      is_read: normalizeReadValue(readValue),
+      created_at:
+        notification.created_at ||
+        notification.date ||
+        "",
+    };
+  };
+
+  const uniqueNotifications = (items) => {
+    const seen = new Set();
+
+    return items.filter((item) => {
+      const normalized = normalizeNotification(item);
+
+      const key =
+        normalized.notification_id ||
+        `${normalized.resident_id}-${normalized.email}-${normalized.title}-${normalized.message}`;
+
+      if (seen.has(key)) {
+        return false;
+      }
+
+      seen.add(key);
+      return true;
+    });
+  };
+
+  const loadNotifications = async () => {
+    try {
+      const response = await apiRequest("/api/notifications");
+      const backendNotifications = getArrayFromResponse(response);
+      const localNotifications = getLocalNotifications();
+
+      setNotifications(
+        uniqueNotifications([
+          ...backendNotifications,
+          ...localNotifications,
+        ])
+      );
+    } catch (error) {
+      console.warn("Could not load notifications:", error);
+      setNotifications(getLocalNotifications());
+    }
+  };
+
+  const isMyNotification = (notification) => {
+    const normalized = normalizeNotification(notification);
+
+    const notificationResidentId = String(
+      normalized.resident_id || ""
+    );
+    const notificationEmail = String(
+      normalized.email || ""
+    ).toLowerCase();
+
+    return (
+      notificationResidentId === String(loggedInResidentId || "") ||
+      notificationEmail === loggedInUserEmail.toLowerCase()
+    );
+  };
+
+  const addLocalNotification = (title, message) => {
+    const notificationId =
+      Date.now() + Math.floor(Math.random() * 1000);
 
     const newNotification = {
       notification_id: notificationId,
-      resident_id: residentId || "",
-      title: title,
-      message: message,
-      notification_type: notificationType,
+      resident_id: loggedInResidentId || "",
+      email: loggedInUserEmail || "",
+      title,
+      message,
+      notification_type: "payment",
       is_read: false,
       created_at: formatDateToday(),
 
       id: notificationId,
       userEmail: loggedInUserEmail || "",
-      type: notificationType,
+      type: "payment",
       isRead: false,
       date: formatDateToday(),
     };
 
-    notifications.unshift(newNotification);
-    saveNotifications(notifications);
+    const updatedNotifications = [
+      newNotification,
+      ...getLocalNotifications(),
+    ];
+
+    saveLocalNotifications(updatedNotifications);
+
+    setNotifications((previous) =>
+      uniqueNotifications([
+        newNotification,
+        ...previous,
+      ])
+    );
+  };
+
+  const getFirstDocument = (booking) => {
+    if (
+      Array.isArray(booking.documents) &&
+      booking.documents.length > 0
+    ) {
+      return booking.documents[0];
+    }
+
+    if (booking.document) {
+      return booking.document;
+    }
+
+    return {};
+  };
+
+  const getFirstPayment = (booking) => {
+    if (
+      Array.isArray(booking.payments) &&
+      booking.payments.length > 0
+    ) {
+      return booking.payments[0];
+    }
+
+    if (booking.payment) {
+      return booking.payment;
+    }
+
+    const foundPayment = payments.find((payment) => {
+      return (
+        Number(
+          payment.booking_id ||
+            payment.bookingId
+        ) ===
+        Number(
+          booking.booking_id ||
+            booking.id
+        )
+      );
+    });
+
+    return foundPayment || {};
   };
 
   const normalizeBooking = (booking) => {
+    const room = booking.room || {};
+    const dorm = booking.dorm || room.dorm || {};
+    const resident = booking.resident || {};
+    const document = getFirstDocument(booking);
+    const payment = getFirstPayment(booking);
+
     return {
       ...booking,
-
-      booking_id: booking.booking_id || booking.id,
-
-      resident_id: booking.resident_id || "",
+      booking_id:
+        booking.booking_id || booking.id,
+      resident_id:
+        booking.resident_id ||
+        resident.resident_id ||
+        resident.id ||
+        "",
       resident_name:
         booking.resident_name ||
         booking.residentName ||
         booking.userName ||
         booking.studentName ||
+        resident.full_name ||
+        resident.name ||
+        `${resident.first_name || ""} ${
+          resident.last_name || ""
+        }`.trim() ||
         "",
-
       email:
         booking.email ||
         booking.userEmail ||
         booking.studentEmail ||
         booking.residentEmail ||
+        resident.email ||
         "",
-
-      dorm_id: booking.dorm_id || booking.housingId,
-      dorm_name: booking.dorm_name || booking.housingName || "Dorm Name",
-      dorm_image: booking.dorm_image || booking.housingImage || "images/aub1.jpg",
-
-      university_name: booking.university_name || booking.university || "",
-      city: booking.city || "",
-      area: booking.area || booking.location || "",
-
-      room_id: booking.room_id || booking.roomId || "",
-      room_number: booking.room_number || booking.roomNumber || "",
-      room_type: booking.room_type || booking.roomType || "",
-      room_price: Number(booking.room_price || booking.price || 0),
-
-      check_in_date: booking.check_in_date || booking.checkInDate || "-",
-      check_out_date: booking.check_out_date || booking.checkOutDate || "-",
-
-      total_price: Number(
-        booking.total_price || booking.totalCost || booking.price || 0
+      dorm_id:
+        booking.dorm_id ||
+        booking.housingId ||
+        dorm.dorm_id ||
+        dorm.id ||
+        room.dorm_id,
+      dorm_name:
+        booking.dorm_name ||
+        booking.housingName ||
+        dorm.dorm_name ||
+        dorm.name ||
+        "Dorm Name",
+      dorm_image:
+        booking.dorm_image ||
+        booking.housingImage ||
+        "images/aub1.jpg",
+      city:
+        booking.city ||
+        dorm.city ||
+        "",
+      area:
+        booking.area ||
+        booking.location ||
+        dorm.area ||
+        dorm.location ||
+        "",
+      room_id:
+        booking.room_id ||
+        booking.roomId ||
+        room.room_id ||
+        room.id ||
+        "",
+      room_number:
+        booking.room_number ||
+        booking.roomNumber ||
+        room.room_number ||
+        "",
+      room_type:
+        booking.room_type ||
+        booking.roomType ||
+        room.room_type ||
+        "",
+      room_price: Number(
+        booking.room_price ||
+          booking.price ||
+          room.room_price ||
+          0
       ),
-
-      booking_status: booking.booking_status || booking.status || "Pending",
-      document_status:
-        booking.document_status || booking.documentStatus || "Pending",
-
-      payment_status:
-        booking.payment_status || booking.paymentStatus || "Pending",
-
+      check_in_date:
+        booking.check_in_date ||
+        booking.checkInDate ||
+        "-",
+      check_out_date:
+        booking.check_out_date ||
+        booking.checkOutDate ||
+        "-",
+      total_price: Number(
+        booking.total_price ||
+          booking.totalCost ||
+          booking.price ||
+          0
+      ),
+      booking_status: formatStatus(
+        booking.booking_status ||
+          booking.status
+      ),
+      document_status: formatStatus(
+        booking.document_status ||
+          booking.documentStatus ||
+          document.document_status ||
+          "Pending"
+      ),
+      payment_status: formatStatus(
+        booking.payment_status ||
+          booking.paymentStatus ||
+          payment.payment_status ||
+          "Pending"
+      ),
       payment_method:
-        booking.payment_method || booking.paymentMethod || "Not paid yet",
-
-      payment_date: booking.payment_date || booking.paymentDate || "",
-      created_at: booking.created_at || booking.createdAt || "",
+        booking.payment_method ||
+        booking.paymentMethod ||
+        payment.payment_method ||
+        "Not paid yet",
+      payment_date:
+        booking.payment_date ||
+        booking.paymentDate ||
+        payment.created_at ||
+        "",
+      created_at:
+        booking.created_at ||
+        booking.createdAt ||
+        "",
     };
   };
 
   const normalizePayment = (payment) => {
+    const booking = payment.booking || {};
+    const room = booking.room || {};
+    const dorm = booking.dorm || room.dorm || {};
+    const resident = booking.resident || {};
+
     return {
       ...payment,
-
-      payment_id: payment.payment_id || payment.paymentId,
-      booking_id: payment.booking_id || payment.bookingId,
-
-      resident_id: payment.resident_id || "",
+      payment_id:
+        payment.payment_id ||
+        payment.paymentId ||
+        payment.id,
+      booking_id:
+        payment.booking_id ||
+        payment.bookingId ||
+        booking.booking_id,
+      resident_id:
+        payment.resident_id ||
+        booking.resident_id ||
+        resident.resident_id ||
+        "",
       resident_name:
         payment.resident_name ||
         payment.userName ||
         payment.studentName ||
+        resident.full_name ||
+        resident.name ||
         loggedInUser ||
         "",
-
       email:
         payment.email ||
         payment.userEmail ||
         payment.studentEmail ||
+        resident.email ||
         loggedInUserEmail ||
         "",
-
-      dorm_id: payment.dorm_id || payment.housingId,
-      dorm_name: payment.dorm_name || payment.housingName || "Dorm Name",
-
-      room_id: payment.room_id || payment.roomId || "",
-      room_number: payment.room_number || payment.roomNumber || "",
-      room_type: payment.room_type || payment.roomType || "",
-
+      dorm_id:
+        payment.dorm_id ||
+        booking.dorm_id ||
+        dorm.dorm_id,
+      dorm_name:
+        payment.dorm_name ||
+        payment.housingName ||
+        dorm.dorm_name ||
+        dorm.name ||
+        "Dorm Name",
+      room_id:
+        payment.room_id ||
+        booking.room_id ||
+        room.room_id ||
+        "",
+      room_number:
+        payment.room_number ||
+        payment.roomNumber ||
+        room.room_number ||
+        "",
+      room_type:
+        payment.room_type ||
+        payment.roomType ||
+        room.room_type ||
+        "",
       amount: Number(payment.amount || 0),
-      payment_method: payment.payment_method || payment.method || "-",
-      payment_status: payment.payment_status || payment.status || "Completed",
-      payment_date: payment.payment_date || payment.paymentDate || "-",
+      payment_method:
+        payment.payment_method ||
+        payment.method ||
+        "-",
+      payment_status: formatStatus(
+        payment.payment_status ||
+          payment.status ||
+          "Completed"
+      ),
+      payment_date:
+        payment.payment_date ||
+        payment.paymentDate ||
+        payment.created_at ||
+        "-",
     };
   };
 
-  const getSelectedBooking = () => {
-    const bookings = getBookings();
+  const loadPaymentData = async () => {
+    setIsLoading(true);
 
-    return bookings.map(normalizeBooking).find((booking) => {
-      const bookingEmail = (booking.email || "").toLowerCase();
-      const bookingResidentId = String(booking.resident_id || "");
+    try {
+      const [
+        bookingsResponse,
+        paymentsResponse,
+      ] = await Promise.all([
+        bookingApi.getBookings(),
+        paymentApi.getPayments(),
+      ]);
 
-      return (
-        Number(booking.booking_id) === Number(bookingId) &&
-        (bookingResidentId === String(loggedInResidentId) ||
-          bookingEmail === loggedInUserEmail.toLowerCase())
+      const loadedBookings =
+        getArrayFromResponse(bookingsResponse);
+      const loadedPayments =
+        getArrayFromResponse(paymentsResponse);
+
+      setBookings(loadedBookings);
+      setPayments(loadedPayments);
+    } catch (error) {
+      console.error(
+        "Failed to load payment data:",
+        error
       );
-    });
+
+      if (
+        error.message &&
+        error.message
+          .toLowerCase()
+          .includes("unauthorized")
+      ) {
+        alert(
+          "Please login again to continue."
+        );
+        window.location.href = "/login";
+        return;
+      }
+
+      alert(
+        error.message ||
+          "Could not load payment data."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const selectedBooking = getSelectedBooking();
+  const normalizedBookings = useMemo(() => {
+    return bookings.map(normalizeBooking);
+  }, [bookings, payments]);
 
-  const payments = getPayments().map(normalizePayment);
+  const myBookings = useMemo(() => {
+    return normalizedBookings.filter(
+      (booking) => {
+        const bookingEmail = String(
+          booking.email || ""
+        ).toLowerCase();
 
-  const userPayments = payments.filter((payment) => {
-    const paymentEmail = (payment.email || "").toLowerCase();
-    const paymentResidentId = String(payment.resident_id || "");
+        const bookingResidentId = String(
+          booking.resident_id || ""
+        );
 
-    return (
-      paymentResidentId === String(loggedInResidentId) ||
-      paymentEmail === loggedInUserEmail.toLowerCase()
+        return (
+          bookingResidentId ===
+            String(
+              loggedInResidentId || ""
+            ) ||
+          bookingEmail ===
+            loggedInUserEmail.toLowerCase()
+        );
+      }
     );
-  });
+  }, [
+    normalizedBookings,
+    loggedInResidentId,
+    loggedInUserEmail,
+  ]);
+
+  const payableBookings = useMemo(() => {
+    return myBookings.filter(
+      (booking) => {
+        const paid =
+          booking.payment_status ===
+            "Completed" ||
+          booking.payment_status ===
+            "Paid";
+
+        return (
+          booking.booking_status ===
+            "Approved" && !paid
+        );
+      }
+    );
+  }, [myBookings]);
+
+  useEffect(() => {
+    if (isLoading) {
+      return;
+    }
+
+    if (
+      selectedBookingId &&
+      !payableBookings.some(
+        (booking) =>
+          Number(booking.booking_id) ===
+          Number(selectedBookingId)
+      )
+    ) {
+      setSelectedBookingId("");
+    }
+
+    if (
+      !selectedBookingId &&
+      bookingIdFromUrl &&
+      payableBookings.some(
+        (booking) =>
+          Number(booking.booking_id) ===
+          Number(bookingIdFromUrl)
+      )
+    ) {
+      setSelectedBookingId(
+        bookingIdFromUrl
+      );
+    }
+  }, [
+    isLoading,
+    payableBookings,
+    selectedBookingId,
+    bookingIdFromUrl,
+  ]);
+
+  const selectedBooking =
+    payableBookings.find(
+      (booking) =>
+        Number(booking.booking_id) ===
+        Number(selectedBookingId)
+    ) || null;
+
+  const normalizedPayments =
+    payments.map(normalizePayment);
+
+  const userPayments =
+    normalizedPayments
+      .filter((payment) => {
+        const paymentEmail = String(
+          payment.email || ""
+        ).toLowerCase();
+
+        const paymentResidentId = String(
+          payment.resident_id || ""
+        );
+
+        return (
+          paymentResidentId ===
+            String(
+              loggedInResidentId || ""
+            ) ||
+          paymentEmail ===
+            loggedInUserEmail.toLowerCase()
+        );
+      })
+      .sort(
+        (a, b) =>
+          Number(
+            b.payment_id || 0
+          ) -
+          Number(
+            a.payment_id || 0
+          )
+      );
 
   const amount = Number(
-    selectedBooking?.total_price || selectedBooking?.room_price || 0
+    selectedBooking?.total_price ||
+      selectedBooking?.room_price ||
+      0
   );
 
-  const handleCardNumber = (event) => {
-    let value = event.target.value.replace(/\D/g, "").substring(0, 16);
-    value = value.replace(/(.{4})/g, "$1 ").trim();
-    setCardNumber(value);
+  const handleBookingSelection = (
+    event
+  ) => {
+    const value = event.target.value;
+    setSelectedBookingId(value);
+
+    if (value) {
+      const newUrl =
+        `/payment?bookingId=${value}`;
+      window.history.replaceState(
+        {},
+        "",
+        newUrl
+      );
+    } else {
+      window.history.replaceState(
+        {},
+        "",
+        "/payment"
+      );
+    }
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (
+    event
+  ) => {
     event.preventDefault();
 
-    const currentBooking = getSelectedBooking();
-
-    if (!currentBooking) {
-      alert("Booking not found.");
-      window.location.href = "/my-bookings";
+    if (!selectedBooking) {
+      alert(
+        "Please choose an approved unpaid booking first."
+      );
       return;
     }
 
     if (!paymentMethod) {
-      alert("Please select a payment method.");
+      alert(
+        "Please select a payment method."
+      );
       return;
     }
 
-    if (
-      (paymentMethod === "Credit Card" || paymentMethod === "Debit Card") &&
-      cardNumber.replace(/\s/g, "").length !== 16
-    ) {
-      alert("Please enter a valid 16-digit card number.");
-      return;
-    }
-
-    if (
-      (paymentMethod === "Credit Card" || paymentMethod === "Debit Card") &&
-      cardHolder.trim().length < 3
-    ) {
-      alert("Please enter the card holder name.");
-      return;
-    }
-
-    const paymentAmount = Number(currentBooking.total_price || currentBooking.room_price || 0);
-
-    const alreadyPaid = getPayments()
-      .map(normalizePayment)
-      .some((payment) => {
-        return (
-          Number(payment.booking_id) === Number(currentBooking.booking_id) &&
-          (payment.payment_status === "Completed" ||
-            payment.payment_status === "Paid")
-        );
-      });
-
-    if (alreadyPaid) {
-      alert("This booking has already been paid.");
-      window.location.href = "/my-bookings";
-      return;
-    }
-
-    const paymentId = Date.now();
-    const paymentDate = formatDateToday();
-
-    const paymentRecord = {
-      payment_id: paymentId,
-      booking_id: currentBooking.booking_id,
-      amount: paymentAmount,
-      payment_method: paymentMethod,
-      payment_status: "Completed",
-      payment_date: paymentDate,
-
-      resident_id: loggedInResidentId || currentBooking.resident_id || "",
-      resident_name: loggedInUser,
-      email: loggedInUserEmail,
-
-      dorm_id: currentBooking.dorm_id,
-      dorm_name: currentBooking.dorm_name,
-
-      room_id: currentBooking.room_id || "",
-      room_number: currentBooking.room_number || "",
-      room_type: currentBooking.room_type || "",
-
-      paymentId: paymentId,
-      bookingId: currentBooking.booking_id,
-
-      userName: loggedInUser,
-      studentName: loggedInUser,
-
-      userEmail: loggedInUserEmail,
-      studentEmail: loggedInUserEmail,
-
-      housingId: currentBooking.dorm_id,
-      housingName: currentBooking.dorm_name,
-      roomId: currentBooking.room_id || "",
-      roomNumber: currentBooking.room_number || "",
-      roomType: currentBooking.room_type || "",
-
-      method: paymentMethod,
-      status: "Completed",
-      paymentDate: paymentDate,
-    };
-
-    const savedPayments = getPayments();
-    savedPayments.push(paymentRecord);
-    savePayments(savedPayments);
-
-    const updatedBookings = getBookings().map((booking) => {
-      const normalized = normalizeBooking(booking);
-
-      if (Number(normalized.booking_id) === Number(currentBooking.booking_id)) {
-        return {
-          ...booking,
-
-          payment_status: "Completed",
-          payment_date: paymentDate,
-          payment_method: paymentMethod,
-
-          paymentStatus: "Completed",
-          paymentDate: paymentDate,
-          paymentMethod: paymentMethod,
-        };
-      }
-
-      return booking;
-    });
-
-    saveBookings(updatedBookings);
-
-    addNotification(
-      loggedInResidentId || currentBooking.resident_id,
-      "payment",
-      "Payment Completed Successfully",
-      "Your payment of $" +
-        paymentAmount +
-        " for " +
-        currentBooking.dorm_name +
-        " has been completed successfully."
+    const paymentAmount = Number(
+      selectedBooking.total_price ||
+        selectedBooking.room_price ||
+        0
     );
 
-    alert("Payment completed successfully.");
-    window.location.href = "/my-bookings";
+    if (paymentAmount <= 0) {
+      alert(
+        "Payment amount must be greater than zero."
+      );
+      return;
+    }
+
+    const alreadyPaid =
+      payments
+        .map(normalizePayment)
+        .some((payment) => {
+          return (
+            Number(
+              payment.booking_id
+            ) ===
+              Number(
+                selectedBooking.booking_id
+              ) &&
+            (payment.payment_status ===
+              "Completed" ||
+              payment.payment_status ===
+                "Paid")
+          );
+        });
+
+    if (alreadyPaid) {
+      alert(
+        "This booking has already been paid."
+      );
+      await loadPaymentData();
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      if (
+        paymentMethod ===
+        "Test Payment"
+      ) {
+        await paymentApi.createPayment({
+          booking_id: Number(
+            selectedBooking.booking_id
+          ),
+          amount: paymentAmount,
+          payment_method:
+            "Test Payment",
+          payment_status: "paid",
+        });
+
+        addLocalNotification(
+          "Payment Completed",
+          `Your payment for ${
+            selectedBooking.dorm_name ||
+            "your booking"
+          } has been completed successfully.`
+        );
+
+        alert(
+          "Test payment completed successfully."
+        );
+
+        window.location.href =
+          "/my-bookings";
+        return;
+      }
+
+      const checkoutResponse =
+        await paymentApi.createStripeCheckoutSession(
+          {
+            booking_id: Number(
+              selectedBooking.booking_id
+            ),
+            amount: paymentAmount,
+          }
+        );
+
+      const checkoutUrl =
+        checkoutResponse?.checkout_url ||
+        checkoutResponse?.url ||
+        checkoutResponse?.data
+          ?.checkout_url;
+
+      if (!checkoutUrl) {
+        throw new Error(
+          "Stripe checkout URL was not returned."
+        );
+      }
+
+      window.location.assign(
+        checkoutUrl
+      );
+    } catch (error) {
+      console.error(
+        "Failed to complete payment:",
+        error
+      );
+
+      alert(
+        error.message ||
+          "Payment could not be completed."
+      );
+
+      setIsSubmitting(false);
+    }
   };
 
   const canShowPaymentForm =
-    bookingId &&
-    selectedBooking &&
-    (loggedInUserType === "student" || loggedInUserType === "employee") &&
-    selectedBooking.booking_status === "Approved" &&
-    selectedBooking.payment_status !== "Completed" &&
-    selectedBooking.payment_status !== "Paid";
+    Boolean(selectedBooking) &&
+    (loggedInUserType ===
+      "student" ||
+      loggedInUserType ===
+        "employee" ||
+      loggedInUserType ===
+        "resident");
+
+  const unreadNotifications =
+    notifications
+      .map(normalizeNotification)
+      .filter((notification) => {
+        return (
+          isMyNotification(
+            notification
+          ) &&
+          notification.is_read ===
+            false
+        );
+      }).length;
+
+  const totalPaid =
+    userPayments
+      .filter((payment) => {
+        return (
+          payment.payment_status ===
+            "Completed" ||
+          payment.payment_status ===
+            "Paid"
+        );
+      })
+      .reduce(
+        (sum, payment) =>
+          sum +
+          Number(
+            payment.amount || 0
+          ),
+        0
+      );
+
+  const completedPayments =
+    userPayments.filter((payment) => {
+      return (
+        payment.payment_status ===
+          "Completed" ||
+        payment.payment_status ===
+          "Paid"
+      );
+    }).length;
+
+  const pendingPayments =
+    payableBookings.length;
 
   return (
-    <div className="payment-page payment-layout">
-      <aside className="payment-sidebar">
+    <div className="resident-payment-page payment-layout">
+      <aside className="payment-sidebar resident-sidebar">
         <div className="sidebar-logo">
-          <h2>UniNest</h2>
+          <h2>Baitly | بيتٌ لي</h2>
           <p>Resident Panel</p>
         </div>
 
         <ul className="sidebar-menu">
           <li>
             <a href="/student-dashboard">
-              <i className="fa-solid fa-house"></i> Dashboard
+              <i className="fa-solid fa-house"></i>{" "}
+              Dashboard
             </a>
           </li>
 
           <li>
             <a href="/my-bookings">
-              <i className="fa-solid fa-bed"></i> My Bookings
+              <i className="fa-solid fa-bed"></i>{" "}
+              My Bookings
             </a>
           </li>
 
           <li>
-            <a href="/payment" className="active">
-              <i className="fa-solid fa-credit-card"></i> Payment
+            <a
+              href="/payment"
+              className="active"
+            >
+              <i className="fa-solid fa-credit-card"></i>{" "}
+              Payment
             </a>
           </li>
 
           <li>
             <a href="/maintenance">
-              <i className="fa-solid fa-screwdriver-wrench"></i> Maintenance
+              <i className="fa-solid fa-screwdriver-wrench"></i>{" "}
+              Maintenance
             </a>
           </li>
 
           <li>
             <a href="/notifications">
-              <i className="fa-solid fa-bell"></i> Notifications
+              <i className="fa-solid fa-bell"></i>{" "}
+              Notifications
             </a>
           </li>
 
           <li>
             <a href="/profile">
-              <i className="fa-solid fa-user"></i> Profile
+              <i className="fa-solid fa-user"></i>{" "}
+              Profile
             </a>
           </li>
 
           <li>
             <a href="/housings">
-              <i className="fa-solid fa-magnifying-glass"></i> Explore Dorms
+              <i className="fa-solid fa-magnifying-glass"></i>{" "}
+              Explore Dorms
             </a>
           </li>
 
           <li>
-            <a href="/" onClick={logout}>
-              <i className="fa-solid fa-right-from-bracket"></i> Logout
+            <a
+              href="/"
+              onClick={logout}
+            >
+              <i className="fa-solid fa-right-from-bracket"></i>{" "}
+              Logout
             </a>
           </li>
         </ul>
@@ -421,217 +957,542 @@ function PaymentPage() {
       <main className="payment-main">
         <div className="payment-topbar">
           <div>
+            <span className="eyebrow-text">
+              Resident Payment
+            </span>
+
             <h1>Payment</h1>
-            <p>Pay your approved booking fees and view your payment history.</p>
+
+            <p>
+              Choose an approved booking,
+              pay securely, and view your
+              payment history.
+            </p>
           </div>
 
-          <a href="/my-bookings" className="primary-btn">
-            <i className="fa-solid fa-arrow-left"></i> My Bookings
-          </a>
+          <div className="topbar-actions">
+            <a
+              href="/notifications"
+              className="notification-bell"
+              title="Notifications"
+            >
+              <i className="fa-solid fa-bell"></i>
+
+              {unreadNotifications >
+                0 && (
+                <span className="notification-count">
+                  {unreadNotifications >
+                  99
+                    ? "99+"
+                    : unreadNotifications}
+                </span>
+              )}
+            </a>
+
+            <a
+              href="/my-bookings"
+              className="payment-primary-btn"
+            >
+              <i className="fa-solid fa-arrow-left"></i>
+              My Bookings
+            </a>
+          </div>
         </div>
+
+        <section className="payment-stats">
+          <div className="payment-stat-card">
+            <div className="payment-stat-icon total-icon">
+              <i className="fa-solid fa-receipt"></i>
+            </div>
+
+            <div>
+              <h3>
+                {userPayments.length}
+              </h3>
+              <p>Total Payments</p>
+            </div>
+          </div>
+
+          <div className="payment-stat-card">
+            <div className="payment-stat-icon completed-icon">
+              <i className="fa-solid fa-circle-check"></i>
+            </div>
+
+            <div>
+              <h3>
+                {completedPayments}
+              </h3>
+              <p>Completed</p>
+            </div>
+          </div>
+
+          <div className="payment-stat-card">
+            <div className="payment-stat-icon pending-icon">
+              <i className="fa-solid fa-clock"></i>
+            </div>
+
+            <div>
+              <h3>
+                {pendingPayments}
+              </h3>
+              <p>Ready to Pay</p>
+            </div>
+          </div>
+
+          <div className="payment-stat-card">
+            <div className="payment-stat-icon amount-icon">
+              <i className="fa-solid fa-dollar-sign"></i>
+            </div>
+
+            <div>
+              <h3>
+                $
+                {totalPaid.toFixed(2)}
+              </h3>
+              <p>Total Paid</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="payable-bookings-section">
+          <div className="section-heading">
+            <h2>
+              Choose a Booking to Pay
+            </h2>
+
+            <p>
+              Only approved and unpaid
+              bookings are shown here.
+            </p>
+          </div>
+
+          {isLoading ? (
+            <div className="payment-warning">
+              Loading your bookings...
+            </div>
+          ) : payableBookings.length ===
+            0 ? (
+            <div className="payment-empty compact-empty">
+              <div className="empty-icon">
+                <i className="fa-solid fa-circle-check"></i>
+              </div>
+
+              <h3>
+                No booking needs payment
+              </h3>
+
+              <p>
+                You currently have no
+                approved unpaid bookings.
+              </p>
+            </div>
+          ) : (
+            <div className="booking-picker-grid">
+              {payableBookings.map(
+                (booking) => {
+                  const isSelected =
+                    Number(
+                      selectedBookingId
+                    ) ===
+                    Number(
+                      booking.booking_id
+                    );
+
+                  const bookingAmount =
+                    Number(
+                      booking.total_price ||
+                        booking.room_price ||
+                        0
+                    );
+
+                  return (
+                    <button
+                      type="button"
+                      className={
+                        isSelected
+                          ? "booking-payment-option selected"
+                          : "booking-payment-option"
+                      }
+                      key={
+                        booking.booking_id
+                      }
+                      onClick={() => {
+                        setSelectedBookingId(
+                          booking.booking_id
+                        );
+
+                        window.history.replaceState(
+                          {},
+                          "",
+                          `/payment?bookingId=${booking.booking_id}`
+                        );
+                      }}
+                    >
+                      <span className="booking-option-check">
+                        <i
+                          className={
+                            isSelected
+                              ? "fa-solid fa-circle-check"
+                              : "fa-regular fa-circle"
+                          }
+                        ></i>
+                      </span>
+
+                      <span className="booking-option-content">
+                        <strong>
+                          {booking.dorm_name}
+                        </strong>
+
+                        <small>
+                          Room{" "}
+                          {booking.room_number ||
+                            "-"}{" "}
+                          ·{" "}
+                          {booking.room_type ||
+                            "Room"}
+                        </small>
+                      </span>
+
+                      <span className="booking-option-price">
+                        $
+                        {bookingAmount.toFixed(
+                          2
+                        )}
+                      </span>
+                    </button>
+                  );
+                }
+              )}
+            </div>
+          )}
+        </section>
 
         <section className="payment-container">
           <div className="payment-summary-card">
-            <h2>Booking Summary</h2>
+            <div className="section-heading">
+              <h2>Booking Summary</h2>
+              <p>
+                Details for the booking
+                selected above.
+              </p>
+            </div>
 
             {!selectedBooking ? (
               <div className="payment-warning">
-                Please choose an approved booking from My Bookings to pay.
+                Choose one of your approved
+                unpaid bookings to continue.
               </div>
             ) : (
               <>
-                <p>
-                  <i className="fa-solid fa-building"></i>{" "}
-                  <strong>Dorm:</strong> {selectedBooking.dorm_name || "Dorm Name"}
-                </p>
+                <div className="summary-title-row">
+                  <div>
+                    <h3>
+                      {
+                        selectedBooking.dorm_name
+                      }
+                    </h3>
 
-                <p>
-                  <i className="fa-solid fa-location-dot"></i>{" "}
-                  <strong>Location:</strong>{" "}
-                  {selectedBooking.area || selectedBooking.city || "-"}
-                </p>
-
-                <p>
-                  <i className="fa-solid fa-school"></i>{" "}
-                  <strong>University:</strong>{" "}
-                  {selectedBooking.university_name || "-"}
-                </p>
-
-                <p>
-                  <i className="fa-solid fa-door-open"></i>{" "}
-                  <strong>Room Number:</strong>{" "}
-                  {selectedBooking.room_number || "-"}
-                </p>
-
-                <p>
-                  <i className="fa-solid fa-bed"></i>{" "}
-                  <strong>Room Type:</strong>{" "}
-                  {selectedBooking.room_type || "-"}
-                </p>
-
-                <p>
-                  <i className="fa-solid fa-calendar-check"></i>{" "}
-                  <strong>Check-in:</strong>{" "}
-                  {selectedBooking.check_in_date || "-"}
-                </p>
-
-                <p>
-                  <i className="fa-solid fa-calendar-xmark"></i>{" "}
-                  <strong>Check-out:</strong>{" "}
-                  {selectedBooking.check_out_date || "-"}
-                </p>
-
-                <p>
-                  <i className="fa-solid fa-money-bill"></i>{" "}
-                  <strong>Total Cost:</strong> ${amount}
-                </p>
-
-                <p>
-                  <i className="fa-solid fa-circle-check"></i>{" "}
-                  <strong>Booking Status:</strong>{" "}
-                  {selectedBooking.booking_status || "Pending"}
-                </p>
-
-                <p>
-                  <i className="fa-solid fa-file-circle-check"></i>{" "}
-                  <strong>Document Status:</strong>{" "}
-                  {selectedBooking.document_status || "Pending"}
-                </p>
-
-                <p>
-                  <i className="fa-solid fa-credit-card"></i>{" "}
-                  <strong>Payment Status:</strong>{" "}
-                  {selectedBooking.payment_status || "Pending"}
-                </p>
-
-                {!canShowPaymentForm && (
-                  <div className="payment-warning">
-                    Only approved unpaid bookings can be paid.
+                    <p>
+                      {selectedBooking.area ||
+                        selectedBooking.city ||
+                        "-"}
+                    </p>
                   </div>
-                )}
+
+                  <span className="status-badge approved">
+                    Approved
+                  </span>
+                </div>
+
+                <div className="summary-details-grid">
+                  <span>
+                    <i className="fa-solid fa-door-open"></i>
+                    <strong>
+                      Room:
+                    </strong>{" "}
+                    {selectedBooking.room_number ||
+                      "-"}
+                  </span>
+
+                  <span>
+                    <i className="fa-solid fa-bed"></i>
+                    <strong>
+                      Type:
+                    </strong>{" "}
+                    {selectedBooking.room_type ||
+                      "-"}
+                  </span>
+
+                  <span>
+                    <i className="fa-solid fa-calendar-check"></i>
+                    <strong>
+                      Check-in:
+                    </strong>{" "}
+                    {selectedBooking.check_in_date ||
+                      "-"}
+                  </span>
+
+                  <span>
+                    <i className="fa-solid fa-calendar-xmark"></i>
+                    <strong>
+                      Check-out:
+                    </strong>{" "}
+                    {selectedBooking.check_out_date ||
+                      "-"}
+                  </span>
+
+                  <span>
+                    <i className="fa-solid fa-file-circle-check"></i>
+                    <strong>
+                      Document:
+                    </strong>{" "}
+                    {selectedBooking.document_status ||
+                      "Pending"}
+                  </span>
+
+                  <span>
+                    <i className="fa-solid fa-credit-card"></i>
+                    <strong>
+                      Payment:
+                    </strong>{" "}
+                    {selectedBooking.payment_status ||
+                      "Pending"}
+                  </span>
+                </div>
+
+                <div className="summary-total-box">
+                  <p>Total Cost</p>
+                  <h3>
+                    ${amount.toFixed(2)}
+                  </h3>
+                </div>
               </>
             )}
           </div>
 
           <div className="payment-form-card">
-            <h2>Payment Information</h2>
+            <div className="section-heading">
+              <h2>Online Payment</h2>
+
+              <p>
+                Select how you want to
+                complete the payment.
+              </p>
+            </div>
 
             <form onSubmit={handleSubmit}>
               <div className="form-group">
-                <label htmlFor="paymentMethod">Payment Method</label>
+                <label htmlFor="selectedBooking">
+                  Selected Booking
+                </label>
+
+                <select
+                  id="selectedBooking"
+                  value={selectedBookingId}
+                  onChange={
+                    handleBookingSelection
+                  }
+                  disabled={
+                    payableBookings.length ===
+                      0 ||
+                    isSubmitting
+                  }
+                >
+                  <option value="">
+                    Choose a booking
+                  </option>
+
+                  {payableBookings.map(
+                    (booking) => (
+                      <option
+                        value={
+                          booking.booking_id
+                        }
+                        key={
+                          booking.booking_id
+                        }
+                      >
+                        {booking.dorm_name} -
+                        Room{" "}
+                        {booking.room_number ||
+                          "-"}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="paymentMethod">
+                  Payment Method
+                </label>
 
                 <select
                   id="paymentMethod"
                   value={paymentMethod}
-                  onChange={(event) => setPaymentMethod(event.target.value)}
-                  disabled={!canShowPaymentForm}
+                  onChange={(event) =>
+                    setPaymentMethod(
+                      event.target.value
+                    )
+                  }
+                  disabled={
+                    !canShowPaymentForm ||
+                    isSubmitting
+                  }
                   required
                 >
-                  <option value="">Select payment method</option>
-                  <option value="Credit Card">Credit Card</option>
-                  <option value="Debit Card">Debit Card</option>
-                  <option value="Cash">Cash</option>
-                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="Stripe Checkout">
+                    Stripe Checkout
+                  </option>
+
+                  <option value="Test Payment">
+                    Test Payment
+                  </option>
                 </select>
               </div>
 
-              {(paymentMethod === "Credit Card" ||
-                paymentMethod === "Debit Card") && (
-                <div className="card-fields">
-                  <div className="form-group">
-                    <label htmlFor="cardNumber">Card Number</label>
-                    <input
-                      type="text"
-                      id="cardNumber"
-                      placeholder="XXXX XXXX XXXX XXXX"
-                      maxLength="19"
-                      value={cardNumber}
-                      onChange={handleCardNumber}
-                      disabled={!canShowPaymentForm}
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="cardHolder">Card Holder Name</label>
-                    <input
-                      type="text"
-                      id="cardHolder"
-                      placeholder="Full name"
-                      value={cardHolder}
-                      onChange={(event) => setCardHolder(event.target.value)}
-                      disabled={!canShowPaymentForm}
-                    />
-                  </div>
-                </div>
-              )}
-
               <div className="payment-total-box">
                 <p>Payment Amount</p>
-                <h3>${amount}</h3>
-                <small>
-                  Payment status will be saved as Completed after submission.
-                </small>
+
+                <h3>
+                  ${amount.toFixed(2)}
+                </h3>
+
+                {paymentMethod ===
+                "Stripe Checkout" ? (
+                  <small>
+                    You will be redirected
+                    to Stripe Checkout. If
+                    you cancel, you will
+                    return to a clean
+                    cancellation page.
+                  </small>
+                ) : (
+                  <small>
+                    Test Payment completes
+                    the demo workflow without
+                    opening Stripe.
+                  </small>
+                )}
               </div>
 
               <button
                 type="submit"
-                className="primary-btn"
-                disabled={!canShowPaymentForm}
+                className="payment-primary-btn full-width-btn"
+                disabled={
+                  !canShowPaymentForm ||
+                  isSubmitting
+                }
               >
-                Confirm Payment
+                {isSubmitting
+                  ? "Processing..."
+                  : paymentMethod ===
+                    "Stripe Checkout"
+                  ? "Pay with Stripe"
+                  : "Complete Test Payment"}
               </button>
             </form>
           </div>
         </section>
 
         <section className="payment-history-section">
-          <div className="payment-topbar small-topbar">
-            <div>
-              <h2>Payment History</h2>
-              <p>All your previous payment records.</p>
-            </div>
+          <div className="section-heading">
+            <h2>Payment History</h2>
+
+            <p>
+              All your previous payment
+              records.
+            </p>
           </div>
 
           {userPayments.length === 0 ? (
             <div className="payment-empty">
+              <div className="empty-icon">
+                <i className="fa-solid fa-receipt"></i>
+              </div>
+
               <h3>No payments yet</h3>
-              <p>You have not completed any payment yet.</p>
+
+              <p>
+                You have not completed any
+                payment yet.
+              </p>
             </div>
           ) : (
-            userPayments
-              .slice()
-              .reverse()
-              .map((payment) => (
-                <div className="payment-history-card" key={payment.payment_id}>
-                  <div>
-                    <h3>{payment.dorm_name || "Dorm Name"}</h3>
-                    <p>
-                      <i className="fa-solid fa-receipt"></i> Payment ID:{" "}
-                      {payment.payment_id}
-                    </p>
-                    <p>
-                      <i className="fa-solid fa-door-open"></i> Room:{" "}
-                      {payment.room_number || "-"} - {payment.room_type || "-"}
-                    </p>
-                    <p>
-                      <i className="fa-solid fa-money-bill"></i> Amount: $
-                      {payment.amount}
-                    </p>
-                    <p>
-                      <i className="fa-solid fa-credit-card"></i> Method:{" "}
-                      {payment.payment_method}
-                    </p>
-                    <p>
-                      <i className="fa-solid fa-calendar-days"></i> Date:{" "}
-                      {payment.payment_date}
-                    </p>
-                  </div>
+            <div className="payment-history-list">
+              {userPayments.map(
+                (payment) => (
+                  <div
+                    className="payment-history-card"
+                    key={
+                      payment.payment_id
+                    }
+                  >
+                    <div className="history-main">
+                      <h3>
+                        {
+                          payment.dorm_name
+                        }
+                      </h3>
 
-                  <span className="payment-status completed">
-                    {payment.payment_status || "Completed"}
-                  </span>
-                </div>
-              ))
+                      <div className="history-details">
+                        <span>
+                          <i className="fa-solid fa-receipt"></i>
+                          Payment ID:{" "}
+                          {
+                            payment.payment_id
+                          }
+                        </span>
+
+                        <span>
+                          <i className="fa-solid fa-door-open"></i>
+                          Room:{" "}
+                          {payment.room_number ||
+                            "-"}{" "}
+                          -{" "}
+                          {payment.room_type ||
+                            "-"}
+                        </span>
+
+                        <span>
+                          <i className="fa-solid fa-money-bill"></i>
+                          Amount: $
+                          {
+                            payment.amount
+                          }
+                        </span>
+
+                        <span>
+                          <i className="fa-solid fa-credit-card"></i>
+                          Method:{" "}
+                          {
+                            payment.payment_method
+                          }
+                        </span>
+
+                        <span>
+                          <i className="fa-solid fa-calendar-days"></i>
+                          Date:{" "}
+                          {
+                            payment.payment_date
+                          }
+                        </span>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`payment-status ${getStatusClass(
+                        payment.payment_status ||
+                          "Completed"
+                      )}`}
+                    >
+                      {payment.payment_status ||
+                        "Completed"}
+                    </span>
+                  </div>
+                )
+              )}
+            </div>
           )}
         </section>
       </main>

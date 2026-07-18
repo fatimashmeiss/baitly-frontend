@@ -1,229 +1,321 @@
 /* =========================
-   Register Page Styles
+   Register Page - Baitly Style
 ========================= */
 
 .register-wrapper {
-    min-height: 100vh;
-    display: grid;
-    grid-template-columns: 1fr 520px;
-    background: linear-gradient(135deg, #eef4ff, #f8fbff);
-    color: #0f172a;
-    font-family: 'Inter', sans-serif;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 540px;
+  background:
+    radial-gradient(circle at top left, rgba(56, 189, 248, 0.16), transparent 28%),
+    radial-gradient(circle at bottom right, rgba(30, 58, 138, 0.12), transparent 30%),
+    linear-gradient(135deg, #eef4ff, #f8fbff);
+  color: #0f172a;
+  font-family: "Inter", sans-serif;
 }
 
+.register-wrapper * {
+  box-sizing: border-box;
+}
+
+/* =========================
+   Brand Side
+========================= */
+
 .register-brand {
-    padding: 60px;
-    background: linear-gradient(135deg, #0f172a, #1e3a8a, #0ea5e9);
-    color: white;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    position: relative;
+  position: relative;
+  padding: 70px 8%;
+  background:
+    radial-gradient(circle at top right, rgba(255, 255, 255, 0.18), transparent 24%),
+    linear-gradient(135deg, #0f172a, #1e3a8a, #0ea5e9);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.register-brand::after {
+  content: "";
+  position: absolute;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  right: -140px;
+  bottom: -130px;
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .register-brand .brand-logo {
-    position: absolute;
-    top: 35px;
-    left: 60px;
-    color: white;
-    text-decoration: none;
-    font-size: 1.6rem;
-    font-weight: 800;
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  position: absolute;
+  top: 34px;
+  left: 8%;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 1.55rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  letter-spacing: -0.035em;
+}
+
+.register-brand .brand-logo i {
+  width: 40px;
+  height: 40px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
 }
 
 .register-brand h1 {
-    font-size: 3.2rem;
-    margin-bottom: 18px;
-    max-width: 560px;
+  max-width: 610px;
+  margin: 0 0 18px;
+  font-size: clamp(2.35rem, 5vw, 4rem);
+  line-height: 0.95;
+  font-weight: 900;
+  letter-spacing: -0.065em;
 }
 
 .register-brand p {
-    color: #dbeafe;
-    font-size: 1.1rem;
-    line-height: 1.8;
-    max-width: 580px;
+  max-width: 610px;
+  margin: 0;
+  color: #dbeafe;
+  font-size: 1.08rem;
+  line-height: 1.85;
 }
 
 .register-brand .brand-features {
-    margin-top: 35px;
-    display: grid;
-    gap: 16px;
+  margin-top: 36px;
+  display: grid;
+  gap: 15px;
+  max-width: 455px;
 }
 
 .register-brand .brand-features div {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    background: rgba(255, 255, 255, 0.10);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    padding: 15px 18px;
-    border-radius: 16px;
-    max-width: 430px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 15px 18px;
+  border-radius: 18px;
+  backdrop-filter: blur(12px);
 }
 
 .register-brand .brand-features i {
-    width: 38px;
-    height: 38px;
-    background: rgba(255, 255, 255, 0.16);
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .register-brand .brand-features span {
-    font-weight: 700;
+  font-weight: 800;
 }
 
+/* =========================
+   Form Side
+========================= */
+
 .register-container {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 35px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 34px;
 }
 
 .register-card {
-    width: 100%;
-    max-width: 460px;
-    background: #ffffff;
-    padding: 35px;
-    border-radius: 24px;
-    box-shadow: 0 18px 45px rgba(30, 58, 138, 0.14);
-    border: 1px solid #e2e8f0;
-    max-height: 92vh;
-    overflow-y: auto;
+  width: 100%;
+  max-width: 470px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.96);
+  padding: 34px;
+  border-radius: 28px;
+  box-shadow: 0 22px 55px rgba(30, 58, 138, 0.14);
+  border: 1px solid #e2e8f0;
+}
+
+.register-card::-webkit-scrollbar {
+  width: 6px;
+}
+
+.register-card::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
 }
 
 .register-page-header {
-    text-align: center;
-    margin-bottom: 28px;
+  text-align: center;
+  margin-bottom: 26px;
 }
 
 .register-page-header h2 {
-    color: #1e3a8a;
-    font-size: 2.1rem;
-    margin-bottom: 8px;
+  color: #0f172a;
+  font-size: 2.1rem;
+  margin: 0 0 8px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
 }
 
 .register-page-header p {
-    color: #64748b;
-    font-size: 1rem;
+  color: #64748b;
+  margin: 0;
+  font-size: 0.98rem;
 }
 
 .register-card .form-group {
-    margin-bottom: 18px;
+  margin-bottom: 18px;
 }
 
 .register-card .form-group label {
-    display: block;
-    text-align: left;
-    margin-bottom: 8px;
-    font-weight: 700;
-    color: #1e3a8a;
+  display: block;
+  text-align: left;
+  margin-bottom: 8px;
+  font-weight: 800;
+  color: #1e3a8a;
 }
 
 .register-card .input-box {
-    position: relative;
-    border: 1.5px solid #cbd5e1;
-    border-radius: 14px;
-    background-color: #f8fafc;
-    transition: 0.3s ease;
+  position: relative;
+  width: 100%;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 16px;
+  overflow: hidden;
+  transition: 0.25s ease;
 }
 
 .register-card .input-box:focus-within {
-    border-color: #2563eb;
-    background-color: #ffffff;
-    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+  border-color: #2563eb;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
 }
 
 .register-card .input-box i {
-    position: absolute;
-    left: 16px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #64748b;
-    z-index: 2;
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #2563eb;
+  font-size: 0.96rem;
+  z-index: 2;
+  pointer-events: none;
 }
 
 .register-card .input-box input,
 .register-card .input-box select {
-    width: 100%;
-    padding: 14px 16px 14px 45px;
-    border: none;
-    border-radius: 14px;
-    font-size: 15px;
-    background: transparent;
-    font-family: inherit;
-    outline: none;
-    color: #0f172a;
+  width: 100%;
+  height: 100%;
+  padding: 0 16px 0 48px;
+  border: none;
+  outline: none;
+  background-color: transparent;
+  color: #0f172a;
+  font-size: 15px;
+  font-family: inherit;
 }
 
 .register-card .input-box input::placeholder {
-    color: #737373;
+  color: #94a3b8;
 }
 
 .register-card .input-box select {
-    cursor: pointer;
+  cursor: pointer;
+}
+
+.register-card .input-box input:disabled,
+.register-card .input-box select:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.register-card .input-box input:-webkit-autofill,
+.register-card .input-box input:-webkit-autofill:hover,
+.register-card .input-box input:-webkit-autofill:focus,
+.register-card .input-box input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  box-shadow: 0 0 0 1000px #ffffff inset !important;
+  -webkit-text-fill-color: #0f172a !important;
+  caret-color: #0f172a !important;
+  transition: background-color 9999s ease-in-out 0s !important;
 }
 
 .role-fields {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    padding: 16px;
-    border-radius: 18px;
-    margin-bottom: 18px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 16px;
+  border-radius: 20px;
+  margin-bottom: 18px;
 }
 
 .role-fields .form-group:last-child {
-    margin-bottom: 0;
+  margin-bottom: 0;
 }
 
 .register-card button[type="submit"] {
-    width: 100%;
-    padding: 14px;
-    border: none;
-    border-radius: 14px;
-    background: linear-gradient(135deg, #1e3a8a, #38bdf8);
-    color: #ffffff;
-    font-size: 16px;
-    font-weight: 800;
-    cursor: pointer;
-    margin-top: 8px;
-    box-shadow: 0 8px 18px rgba(30, 58, 138, 0.18);
-    transition: 0.3s ease;
-    font-family: inherit;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 14px;
+  border: none;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #1e3a8a, #38bdf8);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+  margin-top: 8px;
+  box-shadow: 0 12px 24px rgba(30, 58, 138, 0.2);
+  transition: 0.25s ease;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }
 
-.register-card button[type="submit"]:hover {
-    transform: translateY(-2px);
+.register-card button[type="submit"]:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 30px rgba(30, 58, 138, 0.26);
+}
+
+.register-card button[type="submit"]:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .register-links {
-    margin-top: 22px;
-    text-align: center;
+  margin-top: 22px;
+  text-align: center;
 }
 
 .register-links p {
-    margin-top: 14px;
-    color: #64748b;
-    font-size: 15px;
+  margin: 12px 0 0;
+  color: #64748b;
+  font-size: 15px;
 }
 
 .register-links a {
-    color: #2563eb;
-    font-weight: 800;
-    text-decoration: none;
+  color: #2563eb;
+  font-weight: 900;
+  text-decoration: none;
 }
 
 .register-links a:hover {
-    text-decoration: underline;
+  text-decoration: underline;
 }
 
 /* =========================
@@ -231,103 +323,31 @@
 ========================= */
 
 @media (max-width: 1050px) {
-    .register-wrapper {
-        grid-template-columns: 1fr;
-    }
+  .register-wrapper {
+    grid-template-columns: 1fr;
+  }
 
-    .register-brand {
-        display: none;
-    }
+  .register-brand {
+    display: none;
+  }
 
-    .register-container {
-        min-height: 100vh;
-    }
+  .register-container {
+    min-height: 100vh;
+  }
 }
 
 @media (max-width: 540px) {
-    .register-container {
-        padding: 22px;
-    }
+  .register-container {
+    padding: 22px;
+  }
 
-    .register-card {
-        padding: 25px;
-        max-height: none;
-    }
+  .register-card {
+    padding: 26px;
+    max-height: none;
+    border-radius: 24px;
+  }
 
-    .register-page-header h2 {
-        font-size: 1.8rem;
-    }
+  .register-page-header h2 {
+    font-size: 1.8rem;
+  }
 }
-
-
-
-
-/* ===== Fix Register inputs like HTML ===== */
-
-.register-form-card .input-box,
-.register-card .input-box,
-.input-box {
-    position: relative !important;
-    width: 100% !important;
-    height: 56px !important;
-    display: flex !important;
-    align-items: center !important;
-    background-color: #ffffff !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 14px !important;
-    overflow: hidden !important;
-}
-
-.register-form-card .input-box i,
-.register-card .input-box i,
-.input-box i {
-    position: absolute !important;
-    left: 18px !important;
-    top: 50% !important;
-    transform: translateY(-50%) !important;
-    color: #64748b !important;
-    font-size: 1rem !important;
-    z-index: 2 !important;
-    pointer-events: none !important;
-}
-
-.register-form-card .input-box input,
-.register-form-card .input-box select,
-.register-card .input-box input,
-.register-card .input-box select,
-.input-box input,
-.input-box select {
-    width: 100% !important;
-    height: 100% !important;
-    padding: 0 16px 0 48px !important;
-    border: none !important;
-    outline: none !important;
-    background-color: #ffffff !important;
-    color: #0f172a !important;
-    font-size: 15px !important;
-    font-family: 'Poppins', sans-serif !important;
-}
-
-.register-form-card .input-box:focus-within,
-.register-card .input-box:focus-within,
-.input-box:focus-within {
-    border-color: #2563eb !important;
-    background-color: #ffffff !important;
-    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12) !important;
-}
-
-/* Chrome autofill fix */
-.input-box input:-webkit-autofill,
-.input-box input:-webkit-autofill:hover,
-.input-box input:-webkit-autofill:focus,
-.input-box input:-webkit-autofill:active {
-    -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
-    box-shadow: 0 0 0 1000px #ffffff inset !important;
-    -webkit-text-fill-color: #0f172a !important;
-    caret-color: #0f172a !important;
-    transition: background-color 9999s ease-in-out 0s !important;
-}
-
-
-
-

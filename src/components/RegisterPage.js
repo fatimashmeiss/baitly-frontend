@@ -1,8 +1,10 @@
 import { useState } from "react";
 import "./RegisterPage.css";
+import { authApi } from "../api/api";
 
 function RegisterPage() {
   const [role, setRole] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const formatDateToday = () => {
     return new Date().toLocaleDateString("en-GB", {
@@ -27,12 +29,17 @@ function RegisterPage() {
     };
   };
 
-  const handleRegister = (event) => {
+  const cleanPhoneNumber = (phone) => {
+    return phone.replace(/\D/g, "");
+  };
+
+  const handleRegister = async (event) => {
     event.preventDefault();
 
     const fullName = event.target.fullname.value.trim();
     const email = event.target.email.value.trim().toLowerCase();
-    const phone = event.target.phone.value.trim();
+    const phoneInput = event.target.phone.value.trim();
+    const phone = cleanPhoneNumber(phoneInput);
     const userType = event.target.role.value;
 
     const universityName = event.target.university?.value.trim() || "";
@@ -44,7 +51,7 @@ function RegisterPage() {
     const password = event.target.password.value.trim();
     const confirmPassword = event.target.confirmPassword.value.trim();
 
-    if (!fullName || !email || !phone || !userType || !password || !confirmPassword) {
+    if (!fullName || !email || !phoneInput || !userType || !password || !confirmPassword) {
       alert("Please fill all required fields.");
       return;
     }
@@ -56,10 +63,8 @@ function RegisterPage() {
       return;
     }
 
-    const phoneRegex = /^\d{2}-\d{6}$/;
-
-    if (!phoneRegex.test(phone)) {
-      alert("Phone number must be like this: 71-123456");
+    if (phone.length < 6 || phone.length > 15) {
+      alert("Please enter a valid phone number.");
       return;
     }
 
@@ -83,36 +88,36 @@ function RegisterPage() {
       return;
     }
 
-    let users = JSON.parse(localStorage.getItem("users")) || [];
-
-    const userExists = users.find((user) => {
-      return (user.email || "").toLowerCase() === email;
-    });
-
-    if (userExists || email === "admin@uninest.com") {
+    if (email === "admin@uninest.com" || email === "admin@baitly.com") {
       alert("This account already exists. Please login.");
       return;
     }
 
     const nameParts = splitFullName(fullName);
 
-    const newResident = {
-      resident_id: Date.now(),
-
+    const residentPayload = {
       first_name: nameParts.first_name,
       last_name: nameParts.last_name,
+      full_name: fullName,
 
       email: email,
       password: password,
+      password_confirmation: confirmPassword,
+      confirm_password: confirmPassword,
+
       phone: phone,
 
+      role: userType,
       user_type: userType,
 
       university_name: userType === "student" ? universityName : "",
+      university: userType === "student" ? universityName : "",
       major: userType === "student" ? major : "",
 
       company_name: userType === "employee" ? companyName : "",
+      company: userType === "employee" ? companyName : "",
       job_position: userType === "employee" ? jobPosition : "",
+      job_title: userType === "employee" ? jobPosition : "",
 
       profile_image: "",
 
@@ -120,26 +125,34 @@ function RegisterPage() {
       updated_at: "",
     };
 
-    users.push(newResident);
+    setIsSubmitting(true);
 
-    localStorage.setItem("users", JSON.stringify(users));
+    try {
+      await authApi.registerResident(residentPayload);
 
-    alert("Registered successfully! You can now login.");
-    window.location.href = "/login";
+      alert(
+        "Registered successfully! Please check your email and verify your account before logging in. Check Spam if you do not see it."
+      );
+
+      window.location.href = "/login";
+    } catch (error) {
+      alert(error.message || "Registration failed. Please try again.");
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="register-wrapper">
       <div className="register-brand">
         <a href="/" className="brand-logo">
-          <i className="fa-solid fa-building-user"></i>
-          UniNest
+          <i className="fa-solid fa-house-user"></i>
+          Baitly | بيتٌ لي
         </a>
 
         <h1>Create Your Account</h1>
 
         <p>
-          Join UniNest to book dorms, manage payments, submit maintenance
+          Join Baitly to book dorms, manage payments, submit maintenance
           requests, and review your housing experience.
         </p>
 
@@ -165,7 +178,7 @@ function RegisterPage() {
         <div className="register-card">
           <div className="register-page-header">
             <h2>Register</h2>
-            <p>Create your UniNest resident account</p>
+            <p>Create your Baitly resident account</p>
           </div>
 
           <form id="registerForm" onSubmit={handleRegister}>
@@ -180,6 +193,7 @@ function RegisterPage() {
                   name="fullname"
                   placeholder="Enter your full name"
                   required
+                  disabled={isSubmitting}
                 />
               </div>
             </div>
@@ -195,6 +209,7 @@ function RegisterPage() {
                   name="email"
                   placeholder="Enter your email"
                   required
+                  disabled={isSubmitting}
                 />
               </div>
             </div>
@@ -208,8 +223,9 @@ function RegisterPage() {
                   type="text"
                   id="phone"
                   name="phone"
-                  placeholder="Example: 71-123456"
+                  placeholder="Example: 71123456"
                   required
+                  disabled={isSubmitting}
                 />
               </div>
             </div>
@@ -225,6 +241,7 @@ function RegisterPage() {
                   value={role}
                   onChange={(event) => setRole(event.target.value)}
                   required
+                  disabled={isSubmitting}
                 >
                   <option value="">Select role</option>
                   <option value="student">Student</option>
@@ -245,6 +262,7 @@ function RegisterPage() {
                       id="university"
                       name="university"
                       placeholder="Example: AUB, LAU, LU"
+                      disabled={isSubmitting}
                     />
                   </div>
                 </div>
@@ -259,6 +277,7 @@ function RegisterPage() {
                       id="major"
                       name="major"
                       placeholder="Enter your major"
+                      disabled={isSubmitting}
                     />
                   </div>
                 </div>
@@ -277,6 +296,7 @@ function RegisterPage() {
                       id="company"
                       name="company"
                       placeholder="Enter your company name"
+                      disabled={isSubmitting}
                     />
                   </div>
                 </div>
@@ -291,6 +311,7 @@ function RegisterPage() {
                       id="jobTitle"
                       name="jobTitle"
                       placeholder="Enter your job title"
+                      disabled={isSubmitting}
                     />
                   </div>
                 </div>
@@ -308,6 +329,7 @@ function RegisterPage() {
                   name="password"
                   placeholder="Enter your password"
                   required
+                  disabled={isSubmitting}
                 />
               </div>
             </div>
@@ -323,13 +345,14 @@ function RegisterPage() {
                   name="confirmPassword"
                   placeholder="Confirm your password"
                   required
+                  disabled={isSubmitting}
                 />
               </div>
             </div>
 
-            <button type="submit">
+            <button type="submit" disabled={isSubmitting}>
               <i className="fa-solid fa-user-plus"></i>
-              Register
+              {isSubmitting ? "Creating Account..." : "Register"}
             </button>
           </form>
 

@@ -1,5 +1,11 @@
 import { useState } from "react";
 import "./BookingPage.css";
+import {
+  apiRequest,
+  bookingApi,
+  getArrayFromResponse,
+  getObjectFromResponse,
+} from "../api/api";
 
 function BookingPage() {
   const pendingBooking = JSON.parse(localStorage.getItem("pendingBooking"));
@@ -16,6 +22,7 @@ function BookingPage() {
   const [documentType, setDocumentType] = useState("");
   const [bookingDocument, setBookingDocument] = useState(null);
   const [documentPreview, setDocumentPreview] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const formatDateToday = () => {
     return new Date().toLocaleDateString("en-GB", {
@@ -31,7 +38,12 @@ function BookingPage() {
 
   const getDormImage = (imagePath) => {
     const path = imagePath || "images/aub1.jpg";
-    const fileName = path.replace("images/", "");
+
+    if (String(path).startsWith("http") || String(path).startsWith("data:")) {
+      return path;
+    }
+
+    const fileName = path.replace("images/", "").split("/").pop();
 
     try {
       return require(`../assets/images/${fileName}`);
@@ -100,26 +112,11 @@ function BookingPage() {
 
   const normalizedPendingBooking = normalizePendingBooking(pendingBooking);
 
-  const getBookings = () => {
-    return JSON.parse(localStorage.getItem("studentBookings")) || [];
-  };
-
-  const saveBookings = (bookings) => {
-    localStorage.setItem("studentBookings", JSON.stringify(bookings));
-  };
-
-  const getNotifications = () => {
-    return JSON.parse(localStorage.getItem("notifications")) || [];
-  };
-
-  const saveNotifications = (notifications) => {
-    localStorage.setItem("notifications", JSON.stringify(notifications));
-  };
-
   const addNotification = (residentId, notificationType, title, message) => {
     if (!residentId && !loggedInUserEmail) return;
 
-    const notifications = getNotifications();
+    const notifications =
+      JSON.parse(localStorage.getItem("notifications")) || [];
 
     const newNotification = {
       notification_id: Date.now() + Math.floor(Math.random() * 1000),
@@ -138,7 +135,7 @@ function BookingPage() {
     };
 
     notifications.unshift(newNotification);
-    saveNotifications(notifications);
+    localStorage.setItem("notifications", JSON.stringify(notifications));
   };
 
   const calculateTotalCost = () => {
@@ -219,27 +216,62 @@ function BookingPage() {
       return;
     }
 
-    const reader = new FileReader();
+    const maxSizeInMb = 5;
+    const maxSizeInBytes = maxSizeInMb * 1024 * 1024;
 
-    reader.onload = (e) => {
-      const documentObject = {
-        file_name: file.name,
-        file_type: file.type,
-        file_path: e.target.result,
+    if (file.size > maxSizeInBytes) {
+      alert("File size must be 5MB or less.");
+      event.target.value = "";
+      setBookingDocument(null);
+      setDocumentPreview(null);
+      return;
+    }
 
-        name: file.name,
-        type: file.type,
-        data: e.target.result,
-      };
-
-      setBookingDocument(documentObject);
-      setDocumentPreview(documentObject);
+    const documentObject = {
+      file: file,
+      file_name: file.name,
+      file_type: file.type,
+      file_size: file.size,
+      preview_url: "",
     };
 
-    reader.readAsDataURL(file);
+    if (file.type.startsWith("image/")) {
+      const reader = new FileReader();
+
+      reader.onload = (e) => {
+        const previewObject = {
+          ...documentObject,
+          preview_url: e.target.result,
+        };
+
+        setBookingDocument(previewObject);
+        setDocumentPreview(previewObject);
+      };
+
+      reader.readAsDataURL(file);
+    } else {
+      setBookingDocument(documentObject);
+      setDocumentPreview(documentObject);
+    }
   };
 
-  const handleSubmit = (event) => {
+  const uploadBookingDocument = async (createdBookingId) => {
+    const formData = new FormData();
+
+    formData.append("booking_id", Number(createdBookingId));
+    formData.append("document_type", documentType);
+    formData.append("document_status", "pending");
+    formData.append("document_file", bookingDocument.file);
+
+    const response = await apiRequest("/api/documents", {
+      method: "POST",
+      body: formData,
+    });
+
+    return getObjectFromResponse(response);
+  };
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     if (!normalizedPendingBooking) {
@@ -265,6 +297,12 @@ function BookingPage() {
       return;
     }
 
+    if (!loggedInResidentId) {
+      alert("Resident ID was not found. Please login again before booking.");
+      window.location.href = "/login";
+      return;
+    }
+
     const totalPrice = calculateTotalCost();
 
     if (totalPrice <= 0) {
@@ -281,148 +319,189 @@ function BookingPage() {
       return;
     }
 
-    if (!bookingDocument || !bookingDocument.file_path) {
+    if (!bookingDocument || !bookingDocument.file) {
       alert("Please upload a booking document.");
       return;
     }
 
-    const bookings = getBookings();
+    setIsSubmitting(true);
 
-    const duplicatePending = bookings.find((booking) => {
-      const bookingResidentId = String(booking.resident_id || "");
-      const bookingEmail = (
-        booking.email ||
-        booking.userEmail ||
-        booking.studentEmail ||
-        ""
-      ).toLowerCase();
+    try {
+      const bookingsResponse = await bookingApi.getBookings();
+      const bookings = getArrayFromResponse(bookingsResponse);
 
-      const bookingDormId = Number(booking.dorm_id || booking.housingId);
-      const bookingRoomId = String(booking.room_id || booking.roomId || "");
-      const bookingStatus = booking.booking_status || booking.status || "Pending";
+      const duplicatePending = bookings.find((booking) => {
+        const bookingResidentId = String(booking.resident_id || "");
+        const bookingDormId = Number(
+          booking.dorm_id ||
+            booking.housingId ||
+            booking.room?.dorm_id ||
+            booking.room?.dorm?.dorm_id
+        );
+        const bookingRoomId = String(booking.room_id || booking.roomId || "");
+        const bookingStatus = String(
+          booking.booking_status || booking.status || "pending"
+        ).toLowerCase();
 
-      return (
-        (bookingResidentId === String(loggedInResidentId) ||
-          bookingEmail === loggedInUserEmail.toLowerCase()) &&
-        bookingDormId === Number(normalizedPendingBooking.dorm_id) &&
-        bookingRoomId === String(normalizedPendingBooking.room_id) &&
-        bookingStatus === "Pending"
+        return (
+          bookingResidentId === String(loggedInResidentId) &&
+          bookingDormId === Number(normalizedPendingBooking.dorm_id) &&
+          bookingRoomId === String(normalizedPendingBooking.room_id) &&
+          bookingStatus === "pending"
+        );
+      });
+
+      if (duplicatePending) {
+        alert("You already have a pending booking request for this room.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      const bookingPayload = {
+        resident_id: Number(loggedInResidentId),
+        room_id: Number(normalizedPendingBooking.room_id),
+        check_in_date: checkInDate,
+        check_out_date: checkOutDate,
+        total_price: totalPrice,
+        booking_status: "pending",
+        admin_note: "",
+        admin_id: null,
+      };
+
+      const createdBookingResponse = await bookingApi.createBooking(bookingPayload);
+      const createdBooking = getObjectFromResponse(createdBookingResponse);
+
+      const createdBookingId =
+        createdBooking.booking_id ||
+        createdBooking.id ||
+        createdBooking.data?.booking_id ||
+        createdBooking.data?.id;
+
+      if (!createdBookingId) {
+        throw new Error("Booking was created, but booking ID was not returned.");
+      }
+
+      const createdDocument = await uploadBookingDocument(createdBookingId);
+
+      const uploadedFilePath =
+        createdDocument.file_path ||
+        createdDocument.data?.file_path ||
+        "";
+
+      const completedBooking = {
+        ...normalizedPendingBooking,
+
+        booking_id: createdBookingId,
+
+        resident_id: loggedInResidentId || normalizedPendingBooking.resident_id || "",
+        resident_name: loggedInUser,
+        email: loggedInUserEmail,
+        user_type: loggedInUserType,
+
+        dorm_id: normalizedPendingBooking.dorm_id,
+        dorm_name: normalizedPendingBooking.dorm_name,
+        dorm_image: normalizedPendingBooking.dorm_image || "images/aub1.jpg",
+
+        university_name: normalizedPendingBooking.university_name || "",
+        city: normalizedPendingBooking.city || "",
+        area: normalizedPendingBooking.area || "",
+
+        room_id: normalizedPendingBooking.room_id || "",
+        room_number: normalizedPendingBooking.room_number || "",
+        room_type: normalizedPendingBooking.room_type || "",
+        room_price: Number(normalizedPendingBooking.room_price || 0),
+
+        available_from: normalizedPendingBooking.available_from || "",
+        available_to: normalizedPendingBooking.available_to || "",
+
+        check_in_date: checkInDate,
+        check_out_date: checkOutDate,
+        total_price: totalPrice,
+
+        booking_status: "Pending",
+        admin_note: "",
+        admin_id: null,
+
+        document_type: documentType,
+        document_status: "Pending",
+        file_path: uploadedFilePath,
+        file_name: bookingDocument.file_name,
+        file_type: bookingDocument.file_type,
+
+        payment_status: "Pending",
+
+        created_at: formatDateToday(),
+
+        id: createdBookingId,
+
+        userName: loggedInUser,
+        studentName: loggedInUser,
+        residentName: loggedInUser,
+
+        userEmail: loggedInUserEmail,
+        studentEmail: loggedInUserEmail,
+        residentEmail: loggedInUserEmail,
+
+        userRole: loggedInUserType,
+
+        housingId: normalizedPendingBooking.dorm_id,
+        housingName: normalizedPendingBooking.dorm_name,
+        housingImage: normalizedPendingBooking.dorm_image || "images/aub1.jpg",
+
+        university: normalizedPendingBooking.university_name || "",
+        location: normalizedPendingBooking.area || normalizedPendingBooking.city || "",
+
+        roomId: normalizedPendingBooking.room_id || "",
+        roomNumber: normalizedPendingBooking.room_number || "",
+        roomType: normalizedPendingBooking.room_type || "",
+        price: Number(normalizedPendingBooking.room_price || 0),
+
+        availableFrom: normalizedPendingBooking.available_from || "",
+        availableTo: normalizedPendingBooking.available_to || "",
+
+        checkInDate: checkInDate,
+        checkOutDate: checkOutDate,
+        totalCost: totalPrice,
+
+        documentType: documentType,
+        documentName: bookingDocument.file_name,
+        documentFileType: bookingDocument.file_type,
+        documentData: uploadedFilePath,
+
+        documentStatus: "Pending",
+        status: "Pending",
+        paymentStatus: "Pending",
+
+        createdAt: formatDateToday(),
+      };
+
+      const localBookings =
+        JSON.parse(localStorage.getItem("studentBookings")) || [];
+
+      localBookings.push(completedBooking);
+      localStorage.setItem("studentBookings", JSON.stringify(localBookings));
+
+      localStorage.removeItem("pendingBooking");
+
+      addNotification(
+        completedBooking.resident_id,
+        "booking",
+        "Booking Request Submitted",
+        "Your booking request for " +
+          completedBooking.dorm_name +
+          " is pending admin approval."
       );
-    });
 
-    if (duplicatePending) {
-      alert("You already have a pending booking request for this room.");
-      return;
+      alert(
+        "Booking request submitted successfully. Your document was uploaded and your booking is now pending admin approval."
+      );
+
+      window.location.href = "/my-bookings";
+    } catch (error) {
+      console.error("Failed to submit booking:", error);
+      alert(error.message || "Booking could not be submitted. Please try again.");
+      setIsSubmitting(false);
     }
-
-    const bookingId = Date.now();
-
-    const completedBooking = {
-      ...normalizedPendingBooking,
-
-      booking_id: bookingId,
-
-      resident_id: loggedInResidentId || normalizedPendingBooking.resident_id || "",
-      resident_name: loggedInUser,
-      email: loggedInUserEmail,
-      user_type: loggedInUserType,
-
-      dorm_id: normalizedPendingBooking.dorm_id,
-      dorm_name: normalizedPendingBooking.dorm_name,
-      dorm_image: normalizedPendingBooking.dorm_image || "images/aub1.jpg",
-
-      university_name: normalizedPendingBooking.university_name || "",
-      city: normalizedPendingBooking.city || "",
-      area: normalizedPendingBooking.area || "",
-
-      room_id: normalizedPendingBooking.room_id || "",
-      room_number: normalizedPendingBooking.room_number || "",
-      room_type: normalizedPendingBooking.room_type || "",
-      room_price: Number(normalizedPendingBooking.room_price || 0),
-
-      available_from: normalizedPendingBooking.available_from || "",
-      available_to: normalizedPendingBooking.available_to || "",
-
-      check_in_date: checkInDate,
-      check_out_date: checkOutDate,
-      total_price: totalPrice,
-
-      booking_status: "Pending",
-      admin_note: "",
-      admin_id: null,
-
-      document_type: documentType,
-      document_status: "Pending",
-      file_path: bookingDocument.file_path,
-      file_name: bookingDocument.file_name,
-      file_type: bookingDocument.file_type,
-
-      payment_status: "Pending",
-
-      created_at: formatDateToday(),
-
-      id: bookingId,
-
-      userName: loggedInUser,
-      studentName: loggedInUser,
-      residentName: loggedInUser,
-
-      userEmail: loggedInUserEmail,
-      studentEmail: loggedInUserEmail,
-      residentEmail: loggedInUserEmail,
-
-      userRole: loggedInUserType,
-
-      housingId: normalizedPendingBooking.dorm_id,
-      housingName: normalizedPendingBooking.dorm_name,
-      housingImage: normalizedPendingBooking.dorm_image || "images/aub1.jpg",
-
-      university: normalizedPendingBooking.university_name || "",
-      location: normalizedPendingBooking.area || normalizedPendingBooking.city || "",
-
-      roomId: normalizedPendingBooking.room_id || "",
-      roomNumber: normalizedPendingBooking.room_number || "",
-      roomType: normalizedPendingBooking.room_type || "",
-      price: Number(normalizedPendingBooking.room_price || 0),
-
-      availableFrom: normalizedPendingBooking.available_from || "",
-      availableTo: normalizedPendingBooking.available_to || "",
-
-      checkInDate: checkInDate,
-      checkOutDate: checkOutDate,
-      totalCost: totalPrice,
-
-      documentType: documentType,
-      documentName: bookingDocument.file_name,
-      documentFileType: bookingDocument.file_type,
-      documentData: bookingDocument.file_path,
-
-      documentStatus: "Pending",
-      status: "Pending",
-      paymentStatus: "Pending",
-
-      createdAt: formatDateToday(),
-    };
-
-    bookings.push(completedBooking);
-    saveBookings(bookings);
-
-    localStorage.removeItem("pendingBooking");
-
-    addNotification(
-      completedBooking.resident_id,
-      "booking",
-      "Booking Request Submitted",
-      "Your booking request for " +
-        completedBooking.dorm_name +
-        " is pending admin approval."
-    );
-
-    alert(
-      "Booking request submitted successfully. Your booking is now pending admin approval."
-    );
-
-    window.location.href = "/my-bookings";
   };
 
   if (!normalizedPendingBooking) {
@@ -430,7 +509,7 @@ function BookingPage() {
       <div className="booking-page">
         <header className="navbar">
           <div className="logo">
-            <h2>UniNest</h2>
+            <h2>Baitly | بيتٌ لي</h2>
           </div>
         </header>
 
@@ -462,7 +541,7 @@ function BookingPage() {
     <div className="booking-page">
       <header className="navbar">
         <div className="logo">
-          <h2>UniNest</h2>
+          <h2>Baitly | بيتٌ لي</h2>
         </div>
 
         <nav>
@@ -480,16 +559,23 @@ function BookingPage() {
               <a href="/my-bookings">My Bookings</a>
             </li>
             <li>
-              <a href="/" onClick={(event) => {
-                event.preventDefault();
-                localStorage.removeItem("loggedInAdminId");
-                localStorage.removeItem("loggedInResidentId");
-                localStorage.removeItem("loggedInUser");
-                localStorage.removeItem("loggedInUserEmail");
-                localStorage.removeItem("loggedInRole");
-                localStorage.removeItem("loggedInUserType");
-                window.location.href = "/";
-              }}>
+              <a
+                href="/"
+                onClick={(event) => {
+                  event.preventDefault();
+                  localStorage.removeItem("authToken");
+                  localStorage.removeItem("loggedInToken");
+                  localStorage.removeItem("token");
+                  localStorage.removeItem("loggedInAdminId");
+                  localStorage.removeItem("loggedInResidentId");
+                  localStorage.removeItem("loggedInMaintenanceId");
+                  localStorage.removeItem("loggedInUser");
+                  localStorage.removeItem("loggedInUserEmail");
+                  localStorage.removeItem("loggedInRole");
+                  localStorage.removeItem("loggedInUserType");
+                  window.location.href = "/";
+                }}
+              >
                 Logout
               </a>
             </li>
@@ -602,6 +688,7 @@ function BookingPage() {
                     }
                   }}
                   required
+                  disabled={isSubmitting}
                 />
               </div>
 
@@ -615,6 +702,7 @@ function BookingPage() {
                   max={maxDate}
                   onChange={(event) => setCheckOutDate(event.target.value)}
                   required
+                  disabled={isSubmitting}
                 />
               </div>
 
@@ -625,6 +713,7 @@ function BookingPage() {
                   value={documentType}
                   onChange={(event) => setDocumentType(event.target.value)}
                   required
+                  disabled={isSubmitting}
                 >
                   <option value="">Select document type</option>
                   <option value="Identification Document">
@@ -651,10 +740,11 @@ function BookingPage() {
                   accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
                   onChange={previewBookingDocument}
                   required
+                  disabled={isSubmitting}
                 />
 
                 <small className="input-note">
-                  Allowed files: PDF, JPG, PNG, DOC, DOCX.
+                  Allowed files: PDF, JPG, PNG, DOC, DOCX. Maximum size: 5MB.
                 </small>
 
                 <div className="booking-document-preview">
@@ -665,7 +755,7 @@ function BookingPage() {
                     documentPreview.file_type.startsWith("image/") && (
                       <>
                         <img
-                          src={documentPreview.file_path}
+                          src={documentPreview.preview_url}
                           alt="Booking Document"
                         />
                         <p>{documentPreview.file_name}</p>
@@ -692,8 +782,12 @@ function BookingPage() {
                 </small>
               </div>
 
-              <button type="submit" className="btn primary-btn">
-                Submit Booking Request
+              <button
+                type="submit"
+                className="btn primary-btn"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "Submitting..." : "Submit Booking Request"}
               </button>
 
               <a
@@ -710,7 +804,7 @@ function BookingPage() {
       <footer className="footer">
         <div className="footer-container">
           <div className="footer-box">
-            <h3>UniNest</h3>
+            <h3>Baitly | بيتٌ لي</h3>
             <p>
               A modern dorm booking platform that helps students and employees
               find safe, comfortable, and affordable accommodation.
@@ -738,7 +832,7 @@ function BookingPage() {
           <div className="footer-box">
             <h3>Contact Info</h3>
             <p>
-              <i className="fa-solid fa-envelope"></i> support@uninest.com
+              <i className="fa-solid fa-envelope"></i> support@baitly.com
             </p>
             <p>
               <i className="fa-solid fa-phone"></i> +961 76 741 699
@@ -762,7 +856,7 @@ function BookingPage() {
         </div>
 
         <div className="footer-bottom">
-          <p>&copy; 2026 UniNest. All Rights Reserved.</p>
+          <p>&copy; 2026 Baitly | بيتٌ لي. All Rights Reserved.</p>
         </div>
       </footer>
     </div>

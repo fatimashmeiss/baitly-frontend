@@ -23,8 +23,12 @@ import ManageStudentsPage from "./components/ManageStudentsPage";
 import ManageMaintenancePage from "./components/ManageMaintenancePage";
 import ManageReviewsPage from "./components/ManageReviewsPage";
 import ReportsPage from "./components/ReportsPage";
-
-
+import PaymentSuccessPage from "./components/PaymentSuccessPage";
+import PaymentCancelPage from "./components/PaymentCancelPage";
+import ResetPasswordPage from "./components/ResetPasswordPage";
+import VerifyEmailPage from "./components/VerifyEmailPage";
+import MaintenanceStaffDashboardPage from "./components/MaintenanceStaffDashboardPage";
+import AIChatWidget from "./components/AIChatWidget";
 
 function App() {
   return (
@@ -52,7 +56,17 @@ function App() {
         <Route path="/manage-maintenance" element={<ManageMaintenancePage />} />
         <Route path="/manage-reviews" element={<ManageReviewsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/payment-success" element={<PaymentSuccessPage />} />
+        <Route path="/payment-cancel" element={<PaymentCancelPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route
+          path="/maintenance-staff-dashboard"
+          element={<MaintenanceStaffDashboardPage />}
+        />
       </Routes>
+
+      <AIChatWidget />
     </BrowserRouter>
   );
 }

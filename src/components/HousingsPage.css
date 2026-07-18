@@ -3,44 +3,50 @@
 ========================= */
 
 .housings-page {
-    --primary-color: #0f172a;
-    --secondary-color: #1e3a8a;
-    --accent-color: #38bdf8;
-    --gold-color: #f59e0b;
-    --white-color: #ffffff;
-    --light-bg: #f8fafc;
-    --section-bg: #eef4ff;
-    --text-color: #334155;
-    --heading-color: #0f172a;
-    --border-color: #e2e8f0;
-    --shadow: 0 12px 35px rgba(15, 23, 42, 0.08);
-    --soft-shadow: 0 8px 25px rgba(15, 23, 42, 0.05);
-    --radius-lg: 24px;
-    --radius-md: 18px;
-    --transition: all 0.3s ease;
+  --primary-color: #0f172a;
+  --secondary-color: #1e3a8a;
+  --accent-color: #38bdf8;
+  --gold-color: #f59e0b;
+  --white-color: #ffffff;
+  --light-bg: #f8fafc;
+  --section-bg: #eef4ff;
+  --text-color: #334155;
+  --heading-color: #0f172a;
+  --border-color: #e2e8f0;
+  --shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+  --soft-shadow: 0 10px 26px rgba(15, 23, 42, 0.055);
+  --radius-lg: 28px;
+  --radius-md: 20px;
+  --transition: all 0.28s ease;
 
-    font-family: 'Poppins', sans-serif;
-    background-color: var(--light-bg);
-    color: var(--text-color);
-    line-height: 1.7;
-    min-height: 100vh;
+  font-family: "Poppins", sans-serif;
+  background-color: var(--light-bg);
+  color: var(--text-color);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+
+.housings-page * {
+  box-sizing: border-box;
 }
 
 .housings-page img {
-    width: 100%;
-    display: block;
+  width: 100%;
+  display: block;
 }
 
 .housings-page a {
-    text-decoration: none;
+  text-decoration: none;
 }
 
 .housings-page ul {
-    list-style: none;
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
 
 .housings-page section {
-    padding: 90px 8%;
+  padding: 84px 8%;
 }
 
 /* =========================
@@ -48,71 +54,72 @@
 ========================= */
 
 .housings-navbar {
-    width: 100%;
-    padding: 20px 8%;
-    background-color: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(12px);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    box-shadow: 0 2px 20px rgba(15, 23, 42, 0.05);
-    position: sticky;
-    top: 0;
-    z-index: 1000;
+  width: 100%;
+  padding: 18px 8%;
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(14px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 2px 20px rgba(15, 23, 42, 0.05);
+  position: sticky;
+  top: 0;
+  z-index: 1000;
 }
 
 .housings-logo h2 {
-    font-size: 1.9rem;
-    color: var(--secondary-color);
-    font-weight: 800;
-    letter-spacing: 0.5px;
+  font-size: 1.7rem;
+  color: var(--secondary-color);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
 }
 
 .housings-nav-links {
-    display: flex;
-    align-items: center;
-    gap: 22px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
 }
 
 .housings-nav-links li a {
-    color: var(--heading-color);
-    font-size: 0.95rem;
-    font-weight: 500;
-    transition: var(--transition);
-    position: relative;
+  color: var(--heading-color);
+  font-size: 0.95rem;
+  font-weight: 700;
+  transition: var(--transition);
+  position: relative;
 }
 
 .housings-nav-links li a:hover,
 .housings-nav-links li a.active {
-    color: var(--secondary-color);
+  color: var(--secondary-color);
 }
 
 .housings-nav-links li a.active::after,
 .housings-nav-links li a:hover::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    bottom: -6px;
-    width: 100%;
-    height: 2px;
-    background-color: var(--accent-color);
-    border-radius: 5px;
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -6px;
+  width: 100%;
+  height: 2px;
+  background-color: var(--accent-color);
+  border-radius: 5px;
 }
 
-.housings-nav-links .register-btn {
-    background: linear-gradient(135deg, var(--gold-color), #fbbf24);
-    color: var(--white-color) !important;
-    padding: 10px 20px;
-    border-radius: 30px;
-    box-shadow: 0 10px 20px rgba(245, 158, 11, 0.25);
+.housings-login-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1e3a8a !important;
+  font-weight: 900 !important;
 }
 
-.housings-nav-links .register-btn:hover {
-    transform: translateY(-2px);
-}
-
-.housings-nav-links .register-btn::after {
-    display: none !important;
+.housings-login-link::after {
+  display: none !important;
 }
 
 /* =========================
@@ -120,23 +127,37 @@
 ========================= */
 
 .housings-page-header {
-    padding: 110px 8% 70px;
-    background: linear-gradient(135deg, #dbeafe, #eff6ff);
-    text-align: center;
+  padding: 105px 8% 76px;
+  background:
+    radial-gradient(circle at top right, rgba(56, 189, 248, 0.22), transparent 30%),
+    radial-gradient(circle at top left, rgba(30, 58, 138, 0.12), transparent 28%),
+    linear-gradient(135deg, #dbeafe, #eff6ff);
+  text-align: center;
+}
+
+.housings-eyebrow {
+  display: inline-flex;
+  margin-bottom: 10px;
+  color: #2563eb;
+  font-size: 0.82rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 
 .housings-page-header-content h1 {
-    font-size: 3rem;
-    color: var(--heading-color);
-    margin-bottom: 15px;
-    font-weight: 800;
+  font-size: 3.1rem;
+  color: var(--heading-color);
+  margin-bottom: 15px;
+  font-weight: 900;
+  letter-spacing: -0.055em;
 }
 
 .housings-page-header-content p {
-    max-width: 750px;
-    margin: auto;
-    color: #475569;
-    font-size: 1.05rem;
+  max-width: 760px;
+  margin: auto;
+  color: #475569;
+  font-size: 1.05rem;
 }
 
 /* =========================
@@ -144,22 +165,23 @@
 ========================= */
 
 .housings-page .section-title {
-    text-align: center;
-    margin-bottom: 50px;
+  text-align: center;
+  margin-bottom: 44px;
 }
 
 .housings-page .section-title h2 {
-    font-size: 2.2rem;
-    color: var(--heading-color);
-    margin-bottom: 12px;
-    font-weight: 700;
+  font-size: 2.15rem;
+  color: var(--heading-color);
+  margin-bottom: 12px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
 }
 
 .housings-page .section-title p {
-    font-size: 1rem;
-    color: #64748b;
-    max-width: 650px;
-    margin: auto;
+  font-size: 1rem;
+  color: #64748b;
+  max-width: 650px;
+  margin: auto;
 }
 
 /* =========================
@@ -167,96 +189,160 @@
 ========================= */
 
 .housing-filter-section {
-    margin-top: 0;
-    position: relative;
-    z-index: 2;
+  position: relative;
+  z-index: 2;
+  padding: 54px 8% 36px !important;
+  background: #f8fbff;
 }
 
 .filter-box {
-    background: transparent;
-    border-radius: 0;
-    padding: 0;
-    box-shadow: none;
+  max-width: 1180px;
+  margin: 0 auto;
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 30px;
+  padding: 26px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border-color);
+}
+
+.filter-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.filter-title-icon {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  border-radius: 16px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.filter-title-icon i {
+  font-size: 1rem !important;
 }
 
 .filter-box h2 {
-    text-align: center;
-    color: var(--heading-color);
-    margin-bottom: 30px;
-    font-size: 2rem;
+  color: var(--heading-color);
+  margin-bottom: 4px;
+  font-size: 1.55rem;
+  font-weight: 900;
+  letter-spacing: -0.035em;
+}
+
+.filter-box p {
+  color: #64748b;
+  font-size: 0.94rem;
 }
 
 .filter-form {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-    align-items: stretch;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: end;
 }
 
 .housings-page .form-group {
-    display: flex;
-    flex-direction: column;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .housings-page .form-group label {
-    margin-bottom: 10px;
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: var(--heading-color);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 9px;
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: var(--heading-color);
+}
+
+.housings-page .form-group label i {
+  width: 16px !important;
+  min-width: 16px !important;
+  height: 16px !important;
+  line-height: 16px !important;
+  font-size: 0.82rem !important;
+  color: #2563eb !important;
+  margin: 0 !important;
+  text-align: center;
 }
 
 .housings-page .form-group select,
 .housings-page .form-group input[type="number"] {
-    width: 100%;
-    padding: 14px 16px;
-    border: 1.5px solid #cbd5e1;
-    border-radius: 12px;
-    font-family: 'Poppins', sans-serif;
-    font-size: 0.95rem;
-    color: var(--text-color);
-    outline: none;
-    background-color: #f8fafc;
-    transition: var(--transition);
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 16px;
+  font-family: "Poppins", sans-serif;
+  font-size: 0.92rem;
+  color: var(--text-color);
+  outline: none;
+  background-color: #f8fafc;
+  transition: var(--transition);
 }
 
 .housings-page .form-group select:focus,
 .housings-page .form-group input[type="number"]:focus {
-    border-color: #2563eb;
-    background: white;
-    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+  border-color: #2563eb;
+  background: white;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
 }
 
 .search-btn-group {
-    display: flex;
-    align-items: flex-start;
-    margin-top: 10px;
+  grid-column: 1 / -1;
+  display: flex !important;
+  flex-direction: row !important;
+  gap: 10px;
+  align-items: center !important;
+  justify-content: flex-start !important;
 }
 
-.housings-page .btn {
-    display: inline-block;
-    padding: 14px 28px;
-    border-radius: 50px;
-    font-size: 0.95rem;
-    font-weight: 600;
-    transition: var(--transition);
-    cursor: pointer;
-    border: none;
+.housings-page .btn,
+.housings-page .clear-filter-btn {
+  min-height: 48px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 900;
+  transition: var(--transition);
+  cursor: pointer;
+  border: none;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.housings-page .btn i {
+  font-size: 0.85rem !important;
+  margin-right: 7px !important;
 }
 
 .housings-page .primary-btn {
-    background: linear-gradient(135deg, var(--secondary-color), var(--accent-color));
-    color: var(--white-color);
-    box-shadow: 0 10px 25px rgba(30, 58, 138, 0.25);
+  background: linear-gradient(135deg, var(--secondary-color), var(--accent-color));
+  color: var(--white-color);
+  box-shadow: 0 10px 25px rgba(30, 58, 138, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.housings-page .primary-btn:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 14px 28px rgba(30, 58, 138, 0.30);
+.housings-page .primary-btn:hover,
+.housings-page .clear-filter-btn:hover {
+  transform: translateY(-2px);
 }
 
-.search-btn-group .btn {
-    width: 100%;
-    text-align: center;
+.housings-page .clear-filter-btn {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
 }
 
 /* =========================
@@ -264,137 +350,184 @@
 ========================= */
 
 .available-housings-section {
-    padding: 70px 8%;
-    background: #f8fbff;
+  padding: 70px 8%;
+  background: #f8fbff;
 }
 
 .available-housings-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 26px;
-    margin-top: 35px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 26px;
+  margin-top: 35px;
 }
 
 .housings-card {
-    background: #ffffff;
-    border-radius: 22px;
-    overflow: hidden;
-    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
-    border: 1px solid #e2e8f0;
-    transition: 0.3s ease;
+  background: #ffffff;
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.075);
+  border: 1px solid #e2e8f0;
+  transition: 0.28s ease;
 }
 
 .housings-card:hover {
-    transform: translateY(-6px);
+  transform: translateY(-6px);
+  box-shadow: 0 22px 44px rgba(15, 23, 42, 0.11);
+}
+
+.housings-image-wrap {
+  position: relative;
+  height: 230px;
+  overflow: hidden;
 }
 
 .housings-card img {
-    width: 100%;
-    height: 230px;
-    object-fit: cover;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: 0.4s ease;
+}
+
+.housings-card:hover img {
+  transform: scale(1.04);
 }
 
 .housings-info {
-    padding: 22px;
+  padding: 22px;
 }
 
 .housings-title-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    align-items: flex-start;
-    margin-bottom: 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 12px;
 }
 
 .housings-info h3 {
-    color: #0f172a;
-    font-size: 1.2rem;
-    margin: 0;
+  color: #0f172a;
+  font-size: 1.22rem;
+  margin: 0;
+  font-weight: 900;
+  letter-spacing: -0.035em;
+}
+
+.housings-meta-list {
+  display: grid;
+  gap: 8px;
 }
 
 .housings-info p {
-    color: #475569;
-    margin: 9px 0;
-    font-size: 0.95rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #475569;
+  margin: 0;
+  font-size: 0.93rem;
+  line-height: 1.55;
 }
 
 .housings-info i {
-    color: #2563eb;
-    margin-right: 8px;
+  width: 16px !important;
+  min-width: 16px !important;
+  font-size: 0.84rem !important;
+  color: #2563eb;
+  margin: 4px 0 0 !important;
+  text-align: center;
 }
 
 .housings-status {
-    display: inline-block;
-    padding: 6px 12px;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    white-space: nowrap;
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  white-space: nowrap;
+  border: 2px solid white;
 }
 
 .housings-status.available {
-    background: #dcfce7;
-    color: #166534;
+  background: #dcfce7;
+  color: #166534;
 }
 
 .housings-status.full {
-    background: #fee2e2;
-    color: #b91c1c;
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 .housings-facilities {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 15px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 15px 0;
 }
 
 .housings-facilities span {
-    background: #eff6ff;
-    color: #1e3a8a;
-    padding: 7px 11px;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
+  background: #eff6ff;
+  color: #1e3a8a;
+  padding: 7px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
 }
 
 .housings-card-btn {
-    display: inline-block;
-    width: 100%;
-    border: none;
-    text-align: center;
-    padding: 12px 16px;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #1e3a8a, #38bdf8);
-    color: #ffffff;
-    text-decoration: none;
-    font-weight: 700;
-    cursor: pointer;
-    margin-top: 8px;
-    transition: 0.3s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  border: none;
+  text-align: center;
+  padding: 13px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #1e3a8a, #38bdf8);
+  color: #ffffff;
+  text-decoration: none;
+  font-weight: 900;
+  cursor: pointer;
+  margin-top: 8px;
+  transition: 0.28s ease;
+  font-family: inherit;
 }
 
 .housings-card-btn:hover {
-    transform: translateY(-2px);
+  transform: translateY(-2px);
 }
 
 .empty-housings-message {
-    background: #ffffff;
-    padding: 35px;
-    border-radius: 22px;
-    text-align: center;
-    margin-top: 30px;
-    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.06);
-    border: 1px solid #e2e8f0;
+  background: #ffffff;
+  padding: 38px;
+  border-radius: 26px;
+  text-align: center;
+  margin-top: 30px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.075);
+  border: 1px solid #e2e8f0;
+}
+
+.empty-icon {
+  width: 62px;
+  height: 62px;
+  border-radius: 22px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+  font-size: 1.25rem;
 }
 
 .empty-housings-message h3 {
-    color: #0f172a;
-    margin-bottom: 8px;
+  color: #0f172a;
+  margin-bottom: 8px;
 }
 
 .empty-housings-message p {
-    color: #64748b;
+  color: #64748b;
 }
 
 /* =========================
@@ -402,50 +535,54 @@
 ========================= */
 
 .housings-why-section {
-    background: linear-gradient(180deg, #ffffff, #f8fbff);
+  background: linear-gradient(180deg, #ffffff, #f8fbff);
 }
 
 .housings-features-container {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 25px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 25px;
 }
 
 .housings-feature-box {
-    background-color: var(--white-color);
-    padding: 35px 25px;
-    border-radius: var(--radius-md);
-    text-align: center;
-    box-shadow: var(--soft-shadow);
-    transition: var(--transition);
-    border: 1px solid #edf2f7;
+  background-color: var(--white-color);
+  padding: 30px 22px;
+  border-radius: var(--radius-md);
+  text-align: center;
+  box-shadow: var(--soft-shadow);
+  transition: var(--transition);
+  border: 1px solid #edf2f7;
 }
 
 .housings-feature-box:hover {
-    transform: translateY(-8px);
-    box-shadow: 0 18px 35px rgba(15, 23, 42, 0.08);
+  transform: translateY(-8px);
+  box-shadow: 0 18px 35px rgba(15, 23, 42, 0.08);
 }
 
 .housings-feature-box i {
-    width: 75px;
-    height: 75px;
-    line-height: 75px;
-    border-radius: 50%;
-    font-size: 1.8rem;
-    margin-bottom: 18px;
-    color: var(--secondary-color);
-    background: linear-gradient(135deg, rgba(56, 189, 248, 0.15), rgba(30, 58, 138, 0.10));
+  width: 58px !important;
+  height: 58px !important;
+  line-height: 58px !important;
+  border-radius: 20px !important;
+  font-size: 1.25rem !important;
+  margin-bottom: 16px !important;
+  color: var(--secondary-color);
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.15),
+    rgba(30, 58, 138, 0.1)
+  );
 }
 
 .housings-feature-box h3 {
-    font-size: 1.2rem;
-    margin-bottom: 12px;
-    color: var(--heading-color);
+  font-size: 1.15rem;
+  margin-bottom: 12px;
+  color: var(--heading-color);
 }
 
 .housings-feature-box p {
-    font-size: 0.95rem;
-    color: #64748b;
+  font-size: 0.94rem;
+  color: #64748b;
 }
 
 /* =========================
@@ -453,74 +590,75 @@
 ========================= */
 
 .housings-footer {
-    background-color: var(--primary-color);
-    color: #cbd5e1;
-    padding-top: 70px;
+  background-color: var(--primary-color);
+  color: #cbd5e1;
+  padding-top: 70px;
 }
 
 .housings-footer-container {
-    width: 84%;
-    margin: auto;
-    display: grid;
-    grid-template-columns: 1.5fr 1fr 1fr 1fr;
-    gap: 35px;
-    padding-bottom: 40px;
+  width: 84%;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr 1fr;
+  gap: 35px;
+  padding-bottom: 40px;
 }
 
 .housings-footer-box h3 {
-    color: var(--white-color);
-    margin-bottom: 18px;
-    font-size: 1.2rem;
+  color: var(--white-color);
+  margin-bottom: 18px;
+  font-size: 1.2rem;
 }
 
 .housings-footer-box p,
 .housings-footer-box ul li {
-    margin-bottom: 12px;
-    font-size: 0.95rem;
+  margin-bottom: 12px;
+  font-size: 0.95rem;
 }
 
 .housings-footer-box ul li a {
-    color: #cbd5e1;
-    transition: var(--transition);
+  color: #cbd5e1;
+  transition: var(--transition);
 }
 
 .housings-footer-box ul li a:hover {
-    color: var(--accent-color);
-    padding-left: 4px;
+  color: var(--accent-color);
+  padding-left: 4px;
 }
 
 .housings-footer-box p i {
-    color: var(--accent-color);
-    margin-right: 8px;
+  color: var(--accent-color);
+  margin-right: 8px;
+  font-size: 0.9rem !important;
 }
 
 .housings-social-icons {
-    display: flex;
-    gap: 12px;
-    margin-top: 10px;
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
 }
 
 .housings-social-icons a {
-    width: 42px;
-    height: 42px;
-    line-height: 42px;
-    text-align: center;
-    border-radius: 50%;
-    background-color: rgba(255, 255, 255, 0.08);
-    color: var(--white-color);
-    transition: var(--transition);
+  width: 42px;
+  height: 42px;
+  line-height: 42px;
+  text-align: center;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--white-color);
+  transition: var(--transition);
 }
 
 .housings-social-icons a:hover {
-    background-color: var(--accent-color);
-    transform: translateY(-3px);
+  background-color: var(--accent-color);
+  transform: translateY(-3px);
 }
 
 .housings-footer-bottom {
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    text-align: center;
-    padding: 20px 8%;
-    font-size: 0.92rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
+  padding: 20px 8%;
+  font-size: 0.92rem;
 }
 
 /* =========================
@@ -528,117 +666,91 @@
 ========================= */
 
 @media (max-width: 1200px) {
-    .filter-form {
-        grid-template-columns: repeat(2, 1fr);
-    }
+  .filter-form {
+    grid-template-columns: repeat(2, 1fr);
+  }
 
-    .available-housings-grid,
-    .housings-features-container {
-        grid-template-columns: repeat(2, 1fr);
-    }
+  .available-housings-grid,
+  .housings-features-container {
+    grid-template-columns: repeat(2, 1fr);
+  }
 
-    .housings-footer-container {
-        grid-template-columns: repeat(2, 1fr);
-    }
+  .housings-footer-container {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .search-btn-group {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 768px) {
-    .housings-navbar {
-        flex-direction: column;
-        gap: 15px;
-        padding: 18px 5%;
-    }
+  .housings-navbar {
+    flex-direction: column;
+    gap: 15px;
+    padding: 18px 5%;
+  }
 
-    .housings-nav-links {
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 14px;
-    }
+  .housings-nav-links {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px;
+  }
 
-    .housings-page-header-content h1 {
-        font-size: 2.3rem;
-    }
+  .housings-page-header-content h1 {
+    font-size: 2.25rem;
+  }
 
-    .filter-box {
-        padding: 25px;
-    }
+  .filter-box {
+    padding: 22px;
+  }
 
-    .filter-form,
-    .available-housings-grid,
-    .housings-features-container,
-    .housings-footer-container {
-        grid-template-columns: 1fr;
-    }
+  .filter-heading {
+    align-items: flex-start;
+  }
 
-    .housings-page section {
-        padding: 70px 5%;
-    }
+  .filter-form,
+  .available-housings-grid,
+  .housings-features-container,
+  .housings-footer-container {
+    grid-template-columns: 1fr;
+  }
 
-    .available-housings-section {
-        padding: 45px 6%;
-    }
+  .search-btn-group {
+    grid-column: auto;
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+
+  .housings-page section {
+    padding: 64px 5%;
+  }
+
+  .housing-filter-section {
+    padding: 42px 5% 28px !important;
+  }
+
+  .available-housings-section {
+    padding: 45px 6%;
+  }
 }
 
 @media (max-width: 480px) {
-    .housings-page-header-content h1 {
-        font-size: 1.9rem;
-    }
+  .housings-page-header-content h1 {
+    font-size: 1.9rem;
+  }
 
-    .housings-page-header-content p {
-        font-size: 0.95rem;
-    }
+  .housings-page-header-content p {
+    font-size: 0.95rem;
+  }
 
-    .housings-page .btn {
-        width: 100%;
-        text-align: center;
-    }
+  .housings-page .btn,
+  .housings-page .clear-filter-btn {
+    width: 100%;
+    text-align: center;
+  }
 
-    .housings-logo h2 {
-        font-size: 1.6rem;
-    }
-}
-
-
-
-
-
-.housings-logout-link {
-    color: #0f172a;
-    font-weight: 500;
-    transition: 0.3s ease;
-}
-
-.housings-logout-link:hover {
-    color: #1e3a8a;
-}
-
-
-
-/* ===== Fix Housings search button like HTML ===== */
-
-.housing-filter-section .search-btn-group {
-    display: flex !important;
-    justify-content: flex-start !important;
-    align-items: center !important;
-    margin-top: 22px !important;
-}
-
-.housing-filter-section .search-btn-group .btn,
-.housing-filter-section .search-btn-group button,
-.housing-filter-section .search-btn {
-    width: auto !important;
-    min-width: 260px !important;
-    height: 58px !important;
-    padding: 14px 36px !important;
-    border-radius: 50px !important;
-    background: linear-gradient(135deg, #1e3a8a, #38bdf8) !important;
-    color: white !important;
-    font-size: 1rem !important;
-    font-weight: 700 !important;
-    border: none !important;
-    box-shadow: 0 10px 25px rgba(30, 58, 138, 0.25) !important;
-    text-align: center !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
+  .housings-logo h2 {
+    font-size: 1.5rem;
+  }
 }

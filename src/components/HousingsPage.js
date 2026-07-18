@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./HousingsPage.css";
-import { housingsData } from "../data/housingsData";
+import { dormApi, getArrayFromResponse } from "../api/api";
 
 function HousingsPage() {
   const [university, setUniversity] = useState("");
@@ -9,8 +9,11 @@ function HousingsPage() {
   const [status, setStatus] = useState("");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
+  const [dorms, setDorms] = useState([]);
 
-  
+  const API_BASE_URL =
+    process.env.REACT_APP_API_BASE_URL || "http://127.0.0.1:8000";
+
   const universityCities = {
     MU: ["Beirut"],
     LU: ["Hadath", "Fanar", "Ras Maska"],
@@ -20,9 +23,284 @@ function HousingsPage() {
     USJ: ["Beirut"],
   };
 
+  const getLoggedInUserType = () => {
+    const value = String(
+      localStorage.getItem("loggedInUserType") ||
+        localStorage.getItem("loggedInRole") ||
+        ""
+    ).toLowerCase();
+
+    if (value === "student") return "student";
+    if (value === "employee") return "employee";
+    if (value === "admin") return "admin";
+    if (value === "maintenance_staff") return "maintenance_staff";
+
+    return "";
+  };
+
+  const isUserLoggedIn = () => {
+    return (
+      localStorage.getItem("authToken") ||
+      localStorage.getItem("loggedInToken") ||
+      localStorage.getItem("loggedInResidentId") ||
+      localStorage.getItem("loggedInAdminId") ||
+      localStorage.getItem("loggedInMaintenanceId")
+    );
+  };
+
+  const getDashboardPath = () => {
+    const userType = getLoggedInUserType();
+
+    if (userType === "admin") return "/admin-dashboard";
+    if (userType === "maintenance_staff") return "/maintenance-staff-dashboard";
+
+    return "/student-dashboard";
+  };
+
+  const logout = () => {
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("loggedInToken");
+    localStorage.removeItem("token");
+
+    localStorage.removeItem("loggedInRole");
+    localStorage.removeItem("loggedInUserType");
+    localStorage.removeItem("loggedInUser");
+    localStorage.removeItem("loggedInUserEmail");
+    localStorage.removeItem("loggedInUserId");
+    localStorage.removeItem("loggedInResidentId");
+    localStorage.removeItem("loggedInAdminId");
+    localStorage.removeItem("loggedInMaintenanceId");
+    localStorage.removeItem("maintenance_id");
+
+    window.location.href = "/";
+  };
+
+  const normalizeEligibility = (eligibility) => {
+    const value = String(eligibility || "").toLowerCase();
+
+    if (!value) return "both";
+
+    if (
+      value.includes("both") ||
+      value.includes("all") ||
+      value.includes("student and employee") ||
+      value.includes("students and employees") ||
+      (value.includes("student") && value.includes("employee"))
+    ) {
+      return "both";
+    }
+
+    if (value.includes("employee") || value.includes("work")) {
+      return "employee";
+    }
+
+    if (value.includes("student") || value.includes("university")) {
+      return "student";
+    }
+
+    return "both";
+  };
+
+  const getReadableEligibility = (eligibility) => {
+    const normalized = normalizeEligibility(eligibility);
+
+    if (normalized === "student") return "Students Only";
+    if (normalized === "employee") return "Employees Only";
+
+    return "Students and Employees";
+  };
+
+  const canUserViewDorm = (dorm) => {
+    const userType = getLoggedInUserType();
+
+    if (!userType || userType === "admin" || userType === "maintenance_staff") {
+      return true;
+    }
+
+    const eligibility = normalizeEligibility(dorm.eligibility_requirements);
+
+    if (userType === "student") {
+      return eligibility === "student" || eligibility === "both";
+    }
+
+    if (userType === "employee") {
+      return eligibility === "employee" || eligibility === "both";
+    }
+
+    return true;
+  };
+
+  const normalizeStatus = (value, fallback = "Available") => {
+    const text = String(value || fallback).trim().toLowerCase();
+
+    if (text === "available") return "Available";
+    if (text === "full") return "Full";
+
+    return value || fallback;
+  };
+
+  const normalizeFacilities = (facilities) => {
+    if (!Array.isArray(facilities)) return [];
+
+    return facilities
+      .map((facility) => {
+        if (typeof facility === "string") return facility;
+
+        return (
+          facility.facility_name ||
+          facility.name ||
+          facility.facility ||
+          facility.title ||
+          ""
+        );
+      })
+      .filter(Boolean);
+  };
+
+  const normalizeDorm = (dorm) => {
+    const images = Array.isArray(dorm.images) ? dorm.images : [];
+
+    const firstImage =
+      images.length > 0
+        ? typeof images[0] === "string"
+          ? images[0]
+          : images[0].image_url || images[0].url || images[0].data || ""
+        : "";
+
+    return {
+      ...dorm,
+
+      dorm_id: dorm.dorm_id || dorm.id,
+      dorm_name: dorm.dorm_name || dorm.name || "Dorm Name",
+
+      university_name: dorm.university_name || dorm.university || "",
+      city: dorm.city || "",
+      area: dorm.area || dorm.location || "",
+
+      eligibility_requirements:
+        dorm.eligibility_requirements ||
+        dorm.eligibility ||
+        "Students and Employees",
+
+      image_url:
+        dorm.primary_image_url ||
+        firstImage ||
+        dorm.image_url ||
+        dorm.image ||
+        dorm.housingImage ||
+        "images/aub1.jpg",
+
+      availability_status: normalizeStatus(
+        dorm.availability_status ||
+          dorm.status ||
+          dorm.availability ||
+          "Available"
+      ),
+
+      main_room_type: dorm.main_room_type || dorm.roomType || "",
+      base_price: dorm.base_price || dorm.price || 0,
+
+      rooms: Array.isArray(dorm.rooms)
+        ? dorm.rooms.map((room) => {
+            return {
+              ...room,
+              room_id: room.room_id || room.roomId,
+              dorm_id: room.dorm_id || dorm.dorm_id || dorm.id,
+              room_type: room.room_type || room.type || "",
+              room_price: Number(room.room_price || room.price || 0),
+              availability_status: normalizeStatus(
+                room.availability_status || room.status || "Available"
+              ),
+            };
+          })
+        : [],
+
+      facilities: normalizeFacilities(dorm.facilities),
+    };
+  };
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadDorms = async () => {
+      try {
+        const response = await dormApi.getDorms();
+        const apiDorms = getArrayFromResponse(response).map(normalizeDorm);
+
+        if (isMounted) {
+          setDorms(apiDorms);
+        }
+      } catch (error) {
+        console.error("Failed to load dorms from backend:", error);
+
+        if (isMounted) {
+          setDorms([]);
+        }
+      }
+    };
+
+    loadDorms();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const getBackendFileUrl = (filePath) => {
+    if (!filePath) return "";
+
+    const path = String(filePath).trim();
+
+    if (
+      path.startsWith("http://") ||
+      path.startsWith("https://") ||
+      path.startsWith("data:") ||
+      path.startsWith("blob:")
+    ) {
+      return path;
+    }
+
+    if (
+      path.startsWith("/storage/") ||
+      path.startsWith("storage/") ||
+      path.startsWith("/uploads/") ||
+      path.startsWith("uploads/")
+    ) {
+      const cleanBaseUrl = API_BASE_URL.replace(/\/$/, "");
+      const cleanPath = path.startsWith("/") ? path : `/${path}`;
+
+      return `${cleanBaseUrl}${cleanPath}`;
+    }
+
+    return "";
+  };
+
   const getDormImage = (dorm) => {
-    const imagePath = dorm.image_url || dorm.image || dorm.housingImage || "images/aub1.jpg";
-    const fileName = imagePath.replace("images/", "");
+    const images = Array.isArray(dorm.images) ? dorm.images : [];
+    const firstAssignedImage = images.length
+      ? typeof images[0] === "string"
+        ? images[0]
+        : images[0].image_url || images[0].url || images[0].data || ""
+      : "";
+
+    const imagePath =
+      dorm.primary_image_url ||
+      firstAssignedImage ||
+      dorm.image_url ||
+      dorm.image ||
+      dorm.housingImage ||
+      "images/aub1.jpg";
+
+    const backendImageUrl = getBackendFileUrl(imagePath);
+
+    if (backendImageUrl) {
+      return backendImageUrl;
+    }
+
+    const fileName = String(imagePath)
+      .replace(/^\/?images\//, "")
+      .split("/")
+      .pop();
 
     try {
       return require(`../assets/images/${fileName}`);
@@ -46,73 +324,6 @@ function HousingsPage() {
     return roomTypeValue;
   };
 
-  const normalizeDorm = (dorm) => {
-    return {
-      ...dorm,
-
-      dorm_id: dorm.dorm_id || dorm.id,
-      dorm_name: dorm.dorm_name || dorm.name || "Dorm Name",
-
-      university_name: dorm.university_name || dorm.university || "",
-      city: dorm.city || "",
-      area: dorm.area || dorm.location || "",
-
-      image_url: dorm.image_url || dorm.image || dorm.housingImage || "images/aub1.jpg",
-
-      availability_status:
-        dorm.availability_status || dorm.status || dorm.availability || "Available",
-
-      main_room_type: dorm.main_room_type || dorm.roomType || "",
-      base_price: dorm.base_price || dorm.price || 0,
-
-      rooms: Array.isArray(dorm.rooms)
-        ? dorm.rooms.map((room) => {
-            return {
-              ...room,
-              room_id: room.room_id || room.roomId,
-              dorm_id: room.dorm_id || dorm.dorm_id || dorm.id,
-              room_type: room.room_type || room.type || "",
-              room_price: Number(room.room_price || room.price || 0),
-              availability_status: room.availability_status || room.status || "Available",
-            };
-          })
-        : [],
-
-      facilities: dorm.facilities || [],
-    };
-  };
-
-  const getDorms = () => {
-  const savedDorms = JSON.parse(localStorage.getItem("dorms")) || [];
-  const savedHousings = JSON.parse(localStorage.getItem("housings")) || [];
-  const defaultDorms = housingsData || [];
-
-  const allDorms = [
-    ...defaultDorms,
-    ...savedDorms,
-    ...savedHousings,
-  ].map(normalizeDorm);
-
-  const uniqueDorms = [];
-
-  allDorms.forEach((dorm) => {
-    const dormId = String(dorm.dorm_id || dorm.id);
-
-    const alreadyExists = uniqueDorms.some((item) => {
-      return String(item.dorm_id || item.id) === dormId;
-    });
-
-    if (!alreadyExists) {
-      uniqueDorms.push(dorm);
-    }
-  });
-
-  localStorage.setItem("dorms", JSON.stringify(uniqueDorms));
-  localStorage.setItem("housings", JSON.stringify(uniqueDorms));
-
-  return uniqueDorms;
-};
-
   const getStartingPrice = (dorm) => {
     const rooms = Array.isArray(dorm.rooms) ? dorm.rooms : [];
 
@@ -130,7 +341,9 @@ function HousingsPage() {
   };
 
   const dormMatchesRoomType = (dorm, selectedRoomType) => {
-    const mainRoomType = normalizeRoomType(dorm.main_room_type || dorm.room_type || "");
+    const mainRoomType = normalizeRoomType(
+      dorm.main_room_type || dorm.room_type || ""
+    );
 
     if (mainRoomType === selectedRoomType) {
       return true;
@@ -139,7 +352,10 @@ function HousingsPage() {
     const rooms = Array.isArray(dorm.rooms) ? dorm.rooms : [];
 
     return rooms.some((room) => {
-      return normalizeRoomType(room.room_type || room.type || "") === selectedRoomType;
+      return (
+        normalizeRoomType(room.room_type || room.type || "") ===
+        selectedRoomType
+      );
     });
   };
 
@@ -167,32 +383,42 @@ function HousingsPage() {
   };
 
   const getFilteredDorms = () => {
-    let dorms = getDorms();
+    let filteredDorms = dorms.filter(canUserViewDorm);
 
     const min = Number(minPrice);
     const max = Number(maxPrice);
 
     if (university) {
-      dorms = dorms.filter((dorm) => dorm.university_name === university);
+      filteredDorms = filteredDorms.filter((dorm) => {
+        return dorm.university_name === university;
+      });
     }
 
     if (city) {
-      dorms = dorms.filter((dorm) => dorm.city === city || dorm.area === city);
+      filteredDorms = filteredDorms.filter((dorm) => {
+        return dorm.city === city || dorm.area === city;
+      });
     }
 
     if (roomType) {
-      dorms = dorms.filter((dorm) => dormMatchesRoomType(dorm, roomType));
+      filteredDorms = filteredDorms.filter((dorm) => {
+        return dormMatchesRoomType(dorm, roomType);
+      });
     }
 
     if (status) {
-      dorms = dorms.filter((dorm) => dorm.availability_status === status);
+      filteredDorms = filteredDorms.filter((dorm) => {
+        return dorm.availability_status === status;
+      });
     }
 
     if (min > 0 || max > 0) {
-      dorms = dorms.filter((dorm) => dormMatchesPriceRange(dorm, min, max));
+      filteredDorms = filteredDorms.filter((dorm) => {
+        return dormMatchesPriceRange(dorm, min, max);
+      });
     }
 
-    return dorms;
+    return filteredDorms;
   };
 
   const handleSearch = (event) => {
@@ -204,6 +430,15 @@ function HousingsPage() {
     if (min > 0 && max > 0 && min > max) {
       alert("Minimum price cannot be greater than maximum price.");
     }
+  };
+
+  const clearFilters = () => {
+    setUniversity("");
+    setCity("");
+    setRoomType("");
+    setStatus("");
+    setMinPrice("");
+    setMaxPrice("");
   };
 
   const viewDetails = (dormId) => {
@@ -220,68 +455,97 @@ function HousingsPage() {
 
   const filteredDorms = getFilteredDorms();
   const cities = university ? universityCities[university] || [] : [];
+  const loggedInUserType = getLoggedInUserType();
+  const loggedIn = isUserLoggedIn();
 
   return (
     <div className="housings-page">
       <header className="housings-navbar">
-  <div className="housings-logo">
-    <h2>UniNest</h2>
-  </div>
+        <div className="housings-logo">
+          <h2>Baitly | بيتٌ لي</h2>
+        </div>
 
-  <nav>
-    <ul className="housings-nav-links">
-      <li>
-        <a href="/">Home</a>
-      </li>
+        <nav>
+          <ul className="housings-nav-links">
+            <li>
+              <a href="/">Home</a>
+            </li>
 
-      <li>
-        <a href="/housings" className="active">
-          Dorms
-        </a>
-      </li>
+            <li>
+              <a href="/housings" className="active">
+                Dorms
+              </a>
+            </li>
 
-      <li>
-        <a
-          href="/"
-          onClick={(event) => {
-            event.preventDefault();
+            {loggedIn && (
+              <li>
+                <a href={getDashboardPath()}>Dashboard</a>
+              </li>
+            )}
 
-            localStorage.removeItem("loggedInRole");
-            localStorage.removeItem("loggedInUserType");
-            localStorage.removeItem("loggedInUser");
-            localStorage.removeItem("loggedInUserEmail");
-            localStorage.removeItem("loggedInUserId");
-            localStorage.removeItem("loggedInResidentId");
-
-            window.location.href = "/";
-          }}
-          className="housings-login-link"
-        >
-          Login
-        </a>
-      </li>
-    </ul>
-  </nav>
-</header>
+            {loggedIn ? (
+              <li>
+                <a
+                  href="/"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    logout();
+                  }}
+                  className="housings-login-link"
+                >
+                  Logout
+                </a>
+              </li>
+            ) : (
+              <li>
+                <a href="/login" className="housings-login-link">
+                  Login
+                </a>
+              </li>
+            )}
+          </ul>
+        </nav>
+      </header>
 
       <section className="housings-page-header">
         <div className="housings-page-header-content">
-          <h1>Explore Student Dorms</h1>
+          <span className="housings-eyebrow">Explore Lebanon Dorms</span>
+          <h1>Find a Stay That Feels Like Home</h1>
           <p>
-            Browse safe, comfortable, and affordable dorms near top universities
-            in Lebanon.
+            Browse safe, comfortable, and affordable dorms across Lebanon. Use
+            filters to find options that match your role, city, budget, and room
+            preference.
           </p>
         </div>
       </section>
 
       <section className="housing-filter-section">
         <div className="filter-box">
-          <h2>Find Your Ideal Dorm</h2>
+          <div className="filter-heading">
+            <div className="filter-title-icon">
+              <i className="fa-solid fa-sliders"></i>
+            </div>
+
+            <div>
+              <h2>Find Your Ideal Dorm</h2>
+              <p>
+                Filter by university, city or area, room type, price, and
+                availability.
+              </p>
+            </div>
+          </div>
 
           <form className="filter-form" onSubmit={handleSearch}>
             <div className="form-group">
-              <label htmlFor="university">University</label>
-              <select id="university" value={university} onChange={handleUniversityChange}>
+              <label htmlFor="university">
+                <i className="fa-solid fa-graduation-cap"></i>
+                University
+              </label>
+              <select
+                id="university"
+                value={university}
+                onChange={handleUniversityChange}
+              >
                 <option value="">All Universities</option>
                 <option value="MU">MU</option>
                 <option value="LU">LU</option>
@@ -293,8 +557,15 @@ function HousingsPage() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="city">City / Location</label>
-              <select id="city" value={city} onChange={(event) => setCity(event.target.value)}>
+              <label htmlFor="city">
+                <i className="fa-solid fa-location-dot"></i>
+                City / Location
+              </label>
+              <select
+                id="city"
+                value={city}
+                onChange={(event) => setCity(event.target.value)}
+              >
                 <option value="">All Cities</option>
                 {cities.map((cityName) => (
                   <option value={cityName} key={cityName}>
@@ -305,7 +576,10 @@ function HousingsPage() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="roomTypeFilter">Room Type</label>
+              <label htmlFor="roomTypeFilter">
+                <i className="fa-solid fa-bed"></i>
+                Room Type
+              </label>
               <select
                 id="roomTypeFilter"
                 value={roomType}
@@ -322,7 +596,10 @@ function HousingsPage() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="status">Availability</label>
+              <label htmlFor="status">
+                <i className="fa-solid fa-circle-check"></i>
+                Availability
+              </label>
               <select
                 id="status"
                 value={status}
@@ -335,7 +612,10 @@ function HousingsPage() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="minPrice">Min Price</label>
+              <label htmlFor="minPrice">
+                <i className="fa-solid fa-dollar-sign"></i>
+                Min Price
+              </label>
               <input
                 type="number"
                 id="minPrice"
@@ -346,7 +626,10 @@ function HousingsPage() {
             </div>
 
             <div className="form-group">
-              <label htmlFor="maxPrice">Max Price</label>
+              <label htmlFor="maxPrice">
+                <i className="fa-solid fa-dollar-sign"></i>
+                Max Price
+              </label>
               <input
                 type="number"
                 id="maxPrice"
@@ -358,7 +641,16 @@ function HousingsPage() {
 
             <div className="form-group search-btn-group">
               <button type="submit" className="btn primary-btn">
+                <i className="fa-solid fa-magnifying-glass"></i>
                 Search Now
+              </button>
+
+              <button
+                type="button"
+                className="clear-filter-btn"
+                onClick={clearFilters}
+              >
+                Clear Filters
               </button>
             </div>
           </form>
@@ -367,12 +659,20 @@ function HousingsPage() {
 
       <section className="available-housings-section">
         <div className="section-title">
+          <span className="housings-eyebrow">Dorm Results</span>
           <h2>Available Dorms</h2>
-          <p>Choose a dorm and view its details before booking.</p>
+          <p>
+            {loggedInUserType === "student" || loggedInUserType === "employee"
+              ? `Showing dorms suitable for your ${loggedInUserType} account.`
+              : "Choose a dorm and view its details before booking."}
+          </p>
         </div>
 
         {filteredDorms.length === 0 ? (
           <div className="empty-housings-message">
+            <div className="empty-icon">
+              <i className="fa-solid fa-building-circle-xmark"></i>
+            </div>
             <h3>No dorms found</h3>
             <p>Try changing your search filters.</p>
           </div>
@@ -382,58 +682,73 @@ function HousingsPage() {
               const dormId = dorm.dorm_id;
               const dormName = dorm.dorm_name || "Dorm Name";
               const location = dorm.area || dorm.city || "-";
-              const universityName = dorm.university_name || "-";
               const startingPrice = getStartingPrice(dorm);
-              const availabilityStatus = dorm.availability_status || "Available";
+              const availabilityStatus =
+                dorm.availability_status || "Available";
+              const eligibilityText = getReadableEligibility(
+                dorm.eligibility_requirements
+              );
               const displayRoomType = normalizeRoomType(
                 dorm.main_room_type ||
-                  (dorm.rooms && dorm.rooms[0] ? dorm.rooms[0].room_type : "") ||
+                  (dorm.rooms && dorm.rooms[0]
+                    ? dorm.rooms[0].room_type
+                    : "") ||
                   "-"
               );
               const facilities = dorm.facilities || [];
 
               return (
                 <div className="housings-card" key={dormId}>
-                  <img src={getDormImage(dorm)} alt={dormName} />
+                  <div className="housings-image-wrap">
+                    <img src={getDormImage(dorm)} alt={dormName} />
+
+                    <span
+                      className={
+                        availabilityStatus === "Available"
+                          ? "housings-status available"
+                          : "housings-status full"
+                      }
+                    >
+                      {availabilityStatus}
+                    </span>
+                  </div>
 
                   <div className="housings-info">
                     <div className="housings-title-row">
                       <h3>{dormName}</h3>
-                      <span
-                        className={
-                          availabilityStatus === "Available"
-                            ? "housings-status available"
-                            : "housings-status full"
-                        }
-                      >
-                        {availabilityStatus}
-                      </span>
                     </div>
 
-                    <p>
-                      <i className="fa-solid fa-location-dot"></i>
-                      {location}
-                    </p>
+                    <div className="housings-meta-list">
+                      <p>
+                        <i className="fa-solid fa-location-dot"></i>
+                        {location}
+                      </p>
 
-                    <p>
-                      <i className="fa-solid fa-school"></i>
-                      {universityName}
-                    </p>
 
-                    <p>
-                      <i className="fa-solid fa-bed"></i>
-                      {displayRoomType}
-                    </p>
+                      <p>
+                        <i className="fa-solid fa-user-check"></i>
+                        {eligibilityText}
+                      </p>
 
-                    <p>
-                      <i className="fa-solid fa-dollar-sign"></i>
-                      Starting from ${startingPrice}/month
-                    </p>
+                      <p>
+                        <i className="fa-solid fa-bed"></i>
+                        {displayRoomType}
+                      </p>
+
+                      <p>
+                        <i className="fa-solid fa-dollar-sign"></i>
+                        Starting from ${startingPrice}/month
+                      </p>
+                    </div>
 
                     <div className="housings-facilities">
-                      {facilities.slice(0, 3).map((facility) => (
-                        <span key={facility}>{facility}</span>
-                      ))}
+                      {facilities.length > 0 ? (
+                        facilities.slice(0, 3).map((facility) => (
+                          <span key={facility}>{facility}</span>
+                        ))
+                      ) : (
+                        <span>Basic facilities</span>
+                      )}
                     </div>
 
                     <button
@@ -452,6 +767,7 @@ function HousingsPage() {
 
       <section className="housings-why-section">
         <div className="section-title">
+          <span className="housings-eyebrow">Why Baitly?</span>
           <h2>What Makes Our Dorms Special?</h2>
           <p>
             Each dorm option is selected to offer comfort, security, and
@@ -480,10 +796,10 @@ function HousingsPage() {
 
           <div className="housings-feature-box">
             <i className="fa-solid fa-map-location-dot"></i>
-            <h3>Prime Locations</h3>
+            <h3>Clear Locations</h3>
             <p>
-              Stay close to your university or workplace and save transportation
-              time.
+              Each listing shows city and area information so residents can
+              choose the option that best fits their daily routine.
             </p>
           </div>
 
@@ -501,7 +817,7 @@ function HousingsPage() {
       <footer className="housings-footer">
         <div className="housings-footer-container">
           <div className="housings-footer-box">
-            <h3>UniNest</h3>
+            <h3>Baitly | بيتٌ لي</h3>
             <p>
               A modern dorm booking platform that helps students and employees
               find safe, comfortable, and affordable accommodation.
@@ -526,7 +842,7 @@ function HousingsPage() {
           <div className="housings-footer-box">
             <h3>Contact Info</h3>
             <p>
-              <i className="fa-solid fa-envelope"></i> support@uninest.com
+              <i className="fa-solid fa-envelope"></i> support@baitly.com
             </p>
             <p>
               <i className="fa-solid fa-phone"></i> +961 70 123 456
@@ -539,10 +855,10 @@ function HousingsPage() {
           <div className="housings-footer-box">
             <h3>Follow Us</h3>
             <div className="housings-social-icons">
-              <a href="#">
+              <a href="/" aria-label="Facebook">
                 <i className="fa-brands fa-facebook-f"></i>
               </a>
-              <a href="#">
+              <a href="/" aria-label="Instagram">
                 <i className="fa-brands fa-instagram"></i>
               </a>
             </div>
@@ -550,7 +866,7 @@ function HousingsPage() {
         </div>
 
         <div className="housings-footer-bottom">
-          <p>&copy; 2026 UniNest. All Rights Reserved.</p>
+          <p>&copy; 2026 Baitly | بيتٌ لي. All Rights Reserved.</p>
         </div>
       </footer>
     </div>
